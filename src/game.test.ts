@@ -6,6 +6,7 @@ import {
   validGame,
   normalize,
   retryWord,
+  restartGame,
 } from "./game";
 describe("word lists", () => {
   it("preserves commas in example sentences", () =>
@@ -75,6 +76,20 @@ describe("garden progression", () => {
       validGame({ ...game(), words: [{ text: "<script>", sentence: "" }] }),
     ).toBe(false);
     expect(validGame(null)).toBe(false);
+  });
+  it("restarts the current round without changing the garden", () => {
+    const original = newGame(parseWords("sun,leaf,apple"), "My garden", 4);
+    const progressed = answerGame(original, "sun", false).game;
+    const restarted = restartGame(progressed);
+
+    expect(restarted).toEqual({
+      ...original,
+      queue: [0, 1, 2],
+      grown: [],
+      attempts: 0,
+    });
+    expect(restarted.words).toBe(progressed.words);
+    expect(validGame(restarted)).toBe(true);
   });
 });
 

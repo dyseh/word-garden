@@ -192,8 +192,9 @@ export default function FamilyApp() {
   function createGarden(game: Game) {
     if (!profile) return;
     const gid = id();
+    const previousSessionId = creating ? `new-${profile.id}` : selected?.id;
     commit(addGarden(latest.current, profile.id, game, gid));
-    writeSession(practiceKey(creating ? `new-${profile.id}` : selected!.id), null);
+    if (previousSessionId) writeSession(practiceKey(previousSessionId), null);
     setCreating(false);
     setGardenId(gid);
   }

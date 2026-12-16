@@ -50,6 +50,10 @@ export function newGame(words: Word[], title: string, round = 1): Game {
     round,
   };
 }
+/** Start the current round over while keeping this garden's identity and words. */
+export function restartGame(game: Game): Game {
+  return newGame(game.words, game.title, game.round);
+}
 export function answerGame(
   game: Game,
   answer: string,

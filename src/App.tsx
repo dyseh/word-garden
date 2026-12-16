@@ -14,7 +14,15 @@ import {
   type VoiceSettings,
 } from "./voiceSettings";
 import { PAUSE_MS, promptSegments } from "./speechPrompt";
-import { answerGame, newGame, parseWords, retryWord, validGame, type Game } from "./game";
+import {
+  answerGame,
+  newGame,
+  parseWords,
+  restartGame,
+  retryWord,
+  validGame,
+  type Game,
+} from "./game";
 import { createAnswerSounds } from "./answerSounds";
 import { practiceKey, readSession, writeSession, recoverPractice } from "./sessionRecovery";
 
@@ -385,6 +393,27 @@ export default function App({
     stopSpeech();
     setView("home");
     setFeedback(null);
+  }
+  function restartGarden() {
+    const progress = game.grown.length
+      ? `${game.grown.length} grown ${game.grown.length === 1 ? "plant" : "plants"}`
+      : `${game.attempts} practice ${game.attempts === 1 ? "answer" : "answers"}`;
+    if (
+      !window.confirm(
+        `Restart “${game.title}”? This clears ${progress} from round ${game.round}. Your word list and garden name will stay the same.`,
+      )
+    )
+      return;
+    stopSpeech();
+    lastPeeked.current = null;
+    setGame(restartGame(game));
+    setMode("grow");
+    resetPrompt("grow");
+    setView("home");
+    setPrivacy(false);
+    setSettingsMessage(
+      "Garden restarted. All words are ready to practice again.",
+    );
   }
   function next() {
     answerSounds.stop();
@@ -1124,6 +1153,25 @@ export default function App({
           </p>
           {settingsMessage && <p role="status">{settingsMessage}</p>}
           <fieldset disabled={settingsSaving} className="settings-fieldset">
+            <details className="garden-settings">
+              <summary>Restart this garden</summary>
+              <p className="field-help">
+                Clear the plants and answers from round {game.round}, then
+                practice the same word list from the beginning. The garden name
+                and words stay saved.
+              </p>
+              <button
+                type="button"
+                className="button button-light button-full restart-garden-button"
+                disabled={!game.attempts && !game.grown.length}
+                onClick={restartGarden}
+              >
+                Restart garden
+              </button>
+              {!game.attempts && !game.grown.length && (
+                <p className="field-help">This garden has not started yet.</p>
+              )}
+            </details>
             <details>
               <summary>Restore a garden backup</summary>
               <label htmlFor="restore-garden">

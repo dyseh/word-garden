@@ -105,6 +105,8 @@ Use **My gardens** to return to the current child's collection or **Switch garde
 
 Rename gardens or use **Save away** to hide older lists without deleting them. **Bring back** restores an archived garden. Profile deletion is under **Grown-up tools** and requires confirmation.
 
+To start the current round over, open a garden, choose **For grown-ups**, then expand **Restart this garden**. Restarting requires confirmation and clears that round's plants and answers while keeping the garden name, word list, and round number.
+
 Profiles separate progress, not permissions. They have no passwords, and siblings can open each other's gardens. Voice settings, downloaded speech assets, and approved word help are shared on the device.
 
 ### Choose a voice
