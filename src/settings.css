@@ -22,7 +22,7 @@
 .settings-fieldset .form-actions {
   position: sticky;
   bottom: -32px;
-  background: #fffef4;
+  background: var(--paper);
   padding: 16px 0;
   border-top: 1px solid #d9dec9;
   z-index: 2;
@@ -38,12 +38,8 @@
 .garden-settings {
   margin-bottom: 14px;
 }
-.restart-garden-button {
+.garden-settings .restart-garden-button {
   color: #7a3526;
   border-color: #c58a76;
   background: #fff8f3;
-  box-shadow: 0 3px 0 #ead4c9;
-}
-.restart-garden-button:hover:not(:disabled) {
-  box-shadow: 0 5px 0 #ead4c9;
 }

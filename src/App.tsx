@@ -4,7 +4,9 @@ import Garden from "./Garden";
 import PhotoImport from "./PhotoImport";
 import WordHelp from "./WordHelp";
 import "./settings.css";
-import { alignSpelling } from "./spellingFeedback";
+import AnswerFeedback, { Celebration } from "./AnswerFeedback";
+import ProfileAvatar, { Crop, Sprout, Wordmark } from "./ProfileAvatar";
+import type { Profile } from "./family";
 import { chooseVoice, childFriendlyVoices } from "./voices";
 import { useNaturalVoice } from "./useNaturalVoice";
 import {
@@ -24,7 +26,12 @@ import {
   type Game,
 } from "./game";
 import { createAnswerSounds } from "./answerSounds";
-import { practiceKey, readSession, writeSession, recoverPractice } from "./sessionRecovery";
+import {
+  practiceKey,
+  readSession,
+  writeSession,
+  recoverPractice,
+} from "./sessionRecovery";
 
 type Feedback = {
   correct: boolean;
@@ -34,26 +41,10 @@ type Feedback = {
   wordIndex: number;
 };
 type Mode = "grow" | "learn";
-function Sprout({ small = false }: { small?: boolean }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width={small ? 24 : 36}
-      height={small ? 24 : 36}
-      shapeRendering="crispEdges"
-    >
-      <path
-        fill="#3b703a"
-        d="M11 10h3v12h-3zM3 3h6v3h3v7H6v-3H3zM15 5h7v6h-3v3h-5V8h1z"
-      />
-      <path fill="#85ad53" d="M4 4h4v3h3v3H7V8H4zM16 7h5v3h-5z" />
-    </svg>
-  );
-}
-
 export default function App({
   sessionId,
+  profile,
+  onSwitch,
   game,
   onGameChange,
   onCreateGarden,
@@ -64,6 +55,8 @@ export default function App({
   naturalVoice,
 }: {
   sessionId: string;
+  profile: Profile;
+  onSwitch: () => void;
   game: Game;
   onGameChange: (game: Game) => void;
   onCreateGarden: (game: Game) => void;
@@ -74,8 +67,9 @@ export default function App({
   naturalVoice: ReturnType<typeof useNaturalVoice>;
 }) {
   const setGame = onGameChange;
-  const ready = true;
-  const [recovered] = useState(() => recoverPractice(readSession(practiceKey(sessionId)), initialEditor));
+  const [recovered] = useState(() =>
+    recoverPractice(readSession(practiceKey(sessionId)), initialEditor),
+  );
   const [view, setView] = useState<"home" | "editor" | "play">(recovered.view);
   const [mode, setMode] = useState<Mode>(recovered.mode);
   const [answer, setAnswer] = useState("");
@@ -91,10 +85,24 @@ export default function App({
   const [list, setList] = useState(recovered.list);
   useEffect(() => {
     writeSession(practiceKey(sessionId), {
-      view, mode, title, list, soundsEnabled,
-      helpedWord: !feedback && helped ? game.queue[0] ?? null : null,
+      view,
+      mode,
+      title,
+      list,
+      soundsEnabled,
+      helpedWord: !feedback && helped ? (game.queue[0] ?? null) : null,
     });
-  }, [sessionId, view, mode, title, list, soundsEnabled, helped, feedback, game.queue]);
+  }, [
+    sessionId,
+    view,
+    mode,
+    title,
+    list,
+    soundsEnabled,
+    helped,
+    feedback,
+    game.queue,
+  ]);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [voiceId, setVoiceId] = useState("");
   const [voiceRate, setVoiceRate] = useState(0.9);
@@ -209,14 +217,13 @@ export default function App({
   );
   useEffect(() => {
     if (
-      ready &&
       speechEngine === "kokoro" &&
       naturalVoice.ready &&
       !privacy &&
       view !== "editor"
     )
       naturalVoice.prefetch(JSON.parse(prefetchKey));
-  }, [prefetchKey, speechEngine, naturalVoice.status, privacy, view, ready]);
+  }, [prefetchKey, speechEngine, naturalVoice.status, privacy, view]);
   let previewCount = 0;
   try {
     previewCount = parseWords(list).length;
@@ -224,16 +231,19 @@ export default function App({
     /* validation shown on submit */
   }
   useEffect(() => {
-    if (feedback) continueButton.current?.focus({ preventScroll: true });
-  }, [feedback]);
-  useEffect(() => {
-    if (isPlaying && window.matchMedia("(max-width: 760px)").matches) {
+    if (!isPlaying) {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      return;
+    }
+    const narrow = window.matchMedia("(max-width: 760px)").matches;
+    if (narrow || feedback) {
       practicePanel.current?.scrollIntoView({
-        block: "start",
+        block: narrow ? "start" : "nearest",
         behavior: "instant",
       });
     }
-  }, [view, isPlaying]);
+    if (feedback) continueButton.current?.focus({ preventScroll: true });
+  }, [view, isPlaying, feedback]);
 
   useEffect(() => {
     if (!("speechSynthesis" in window)) return;
@@ -360,6 +370,7 @@ export default function App({
     setSpeechError("");
   }
   function start(nextMode: Mode) {
+    setSettingsMessage("");
     setMode(nextMode);
     resetPrompt(nextMode);
     setView("play");
@@ -406,6 +417,7 @@ export default function App({
       return;
     stopSpeech();
     lastPeeked.current = null;
+    applySettings(savedSettings.current);
     setGame(restartGame(game));
     setMode("grow");
     resetPrompt("grow");
@@ -416,7 +428,7 @@ export default function App({
     );
   }
   function next() {
-    answerSounds.stop();
+    stopSpeech();
     resetPrompt(mode);
     if (!complete && mode === "grow") sayWord();
   }
@@ -495,31 +507,26 @@ export default function App({
         Skip to the garden
       </a>
       <header className="site-header">
-        <a
-          className="brand"
-          href="#"
-          onClick={(e) => {
-            e.preventDefault();
-            stopSpeech();
-            setView("home");
-            setFeedback(null);
-            setError("");
-          }}
+        <button
+          className="family-brand"
+          onClick={initialEditor ? onBack : backToPracticeOptions}
           aria-label="Word Garden home"
         >
-          <span className="brand-icon">
-            <Sprout />
-          </span>
-          <span>
-            word<span className="brand-green">garden</span>
-            <small>SPELL WORDS. GROW A GARDEN.</small>
-          </span>
-        </a>
-        <div className="header-actions">
-          <span className="local-tag">
-            <span />
-            No account needed
-          </span>
+          <Wordmark />
+        </button>
+        <nav className="header-actions" aria-label="Current gardener">
+          <button
+            className="switch-profile"
+            onClick={onSwitch}
+            aria-label="Switch gardener"
+            title="Switch gardener"
+          >
+            <ProfileAvatar avatar={profile.avatar} size={36} />
+            <span>{profile.name}</span>
+          </button>
+          <button className="button button-light button-small" onClick={onBack}>
+            My gardens
+          </button>
           <button
             className="button button-small button-light"
             disabled={!settingsReady}
@@ -527,7 +534,7 @@ export default function App({
           >
             For grown-ups
           </button>
-        </div>
+        </nav>
       </header>
       <main id="main" tabIndex={-1}>
         {!privacy && settingsMessage && (
@@ -555,11 +562,6 @@ export default function App({
             )}
           </div>
         )}
-        <div className="breadcrumb">
-          <Sprout small />
-          <span>Your spelling garden</span>
-          <span className="edition">SPELLING PRACTICE</span>
-        </div>
         {storageError && (
           <div className="notice" role="alert">
             {storageError} <button onClick={backup}>Export backup</button>
@@ -570,25 +572,14 @@ export default function App({
             {error}
           </div>
         )}
-        {!ready ? (
-          <section className="loading">
-            <Sprout />
-            <h1>Opening the garden…</h1>
-          </section>
-        ) : view === "editor" ? (
+        {view === "editor" ? (
           <section className="editor-layout">
-            <div className="editor-intro">
-              <span className="pixel-label">NEW GARDEN</span>
-              <h1>
-                Add your words.
-                <br />
-                Grow your garden.
-              </h1>
-              <p>Use your school list or choose your own words.</p>
-              <Garden total={6} grown={3} />
+            <div className="panel editor-intro">
+              <h1>Plant a new garden</h1>
+              <p>Each word you add starts as a little sprout.</p>
+              <Garden total={previewCount || 6} grown={0} />
             </div>
             <form className="panel editor-panel" onSubmit={plant}>
-              <h2>Make a word list</h2>
               <label htmlFor="garden-name">Garden name</label>
               <input
                 id="garden-name"
@@ -612,7 +603,7 @@ export default function App({
                 id="word-list"
                 value={list}
                 onChange={(e) => setList(e.target.value)}
-                rows={8}
+                rows={5}
                 maxLength={30000}
                 aria-describedby="list-help"
                 placeholder={
@@ -656,79 +647,46 @@ export default function App({
                   Cancel
                 </button>
                 <button className="button button-primary" type="submit">
-                  Plant my garden <span aria-hidden="true">✦</span>
+                  Plant my garden
                 </button>
               </div>
             </form>
           </section>
         ) : (
           <>
-            <section className="page-heading">
-              <div>
-                <span className="pixel-label">
-                  {complete ? "ROUND DONE" : "YOUR SPELLING GARDEN"}
-                </span>
-                <h1>
-                  {complete
-                    ? "Your garden is full!"
-                    : "Spell words. Grow a garden."}
-                </h1>
-                <p>
-                  {complete
-                    ? "You spelled every word in this round."
-                    : "Practice your words to grow fruit and vegetables."}
-                </p>
-              </div>
-              <button className="button button-light" onClick={edit}>
-                <span aria-hidden="true">＋</span> New word list
-              </button>
-            </section>
-            {isPlaying && (
-              <div className="session-bar">
-                <span>
-                  <Sprout small />{" "}
-                  <strong>
-                    {game.queue.length}{" "}
-                    {game.queue.length === 1 ? "word" : "words"} left to grow
-                  </strong>
-                </span>
+            <div className="session-bar">
+              <h1>{game.title}</h1>
+              {isPlaying ? (
                 <button
                   className="button button-light button-small"
                   onClick={backToPracticeOptions}
                 >
                   Pause practice
                 </button>
-              </div>
-            )}
+              ) : (
+                <button
+                  className="button button-light button-small"
+                  onClick={edit}
+                >
+                  New word list
+                </button>
+              )}
+            </div>
             <div className="play-layout">
-              <section className="garden-panel" aria-label="Your garden">
-                <div className="garden-topline">
-                  <div>
-                    <span className="pixel-label">
-                      YOUR GARDEN · ROUND {game.round}
-                    </span>
-                    <h2>{game.title}</h2>
-                  </div>
-                  <span
-                    className="weather-tag"
-                    aria-label="Garden weather: sunny"
-                  >
-                    <span aria-hidden="true">☀</span> Sunny
-                  </span>
-                </div>
-                <Garden total={game.words.length} grown={game.grown.length} />
+              <section className="garden-panel panel" aria-label="Your garden">
+                <Garden
+                  total={game.words.length}
+                  grown={game.grown.length}
+                  celebrating={feedback?.earned}
+                />
                 <div className="garden-bottom">
                   <div className="growth-label">
-                    <Sprout small />
+                    <Sprout />
                     <strong>
-                      {game.grown.length} of {game.words.length} words grown
+                      {game.grown.length} of {game.words.length}{" "}
+                      {game.words.length === 1 ? "word" : "words"} grown
                     </strong>
-                    <span>
-                      {Math.round(
-                        (game.grown.length / game.words.length) * 100,
-                      )}
-                      %
-                    </span>
+                    <span>Round {game.round}</span>
                   </div>
                   <div
                     className="progress-track"
@@ -740,15 +698,10 @@ export default function App({
                   >
                     <div
                       style={{
-                        width: `${(game.grown.length / game.words.length) * 100}%`,
+                        transform: `scaleX(${game.grown.length / game.words.length})`,
                       }}
                     />
                   </div>
-                  <p>
-                    {complete
-                      ? "All your plants have grown."
-                      : "Spell each word to grow a plant."}
-                  </p>
                 </div>
               </section>
               <section
@@ -756,135 +709,98 @@ export default function App({
                 className="panel practice-panel"
                 aria-label="Spelling practice"
               >
-                {isPlaying && (
+                <div className="practice-tools">
+                  <span className="practice-mode">
+                    {isPlaying
+                      ? mode === "grow"
+                        ? "Listen & spell"
+                        : "Look & remember"
+                      : complete
+                        ? "My harvest"
+                        : "Practice options"}
+                  </span>
+                  {isPlaying && (
+                    <span className="mobile-growth">
+                      {game.grown.length} of {game.words.length} grown
+                    </span>
+                  )}
                   <button
                     type="button"
-                    className="button button-light button-full"
-                    onClick={backToPracticeOptions}
+                    className="text-button"
+                    aria-pressed={soundsEnabled}
+                    onClick={() => {
+                      answerSounds.stop();
+                      setSoundsEnabled(!soundsEnabled);
+                    }}
                   >
-                    <span aria-hidden="true">←</span> Back to practice options
+                    Answer sounds: {soundsEnabled ? "on" : "off"}
                   </button>
-                )}
-                <button
-                  type="button"
-                  className="text-button"
-                  aria-pressed={soundsEnabled}
-                  onClick={() => {
-                    answerSounds.stop();
-                    setSoundsEnabled(!soundsEnabled);
-                  }}
-                >
-                  Answer sounds: {soundsEnabled ? "on" : "off"}
-                </button>
+                </div>
                 {feedback ? (
-                  <div className="feedback" aria-live="polite">
-                    <span className="pixel-label">
-                      {feedback.correct ? "CORRECT" : "TRY AGAIN"}
-                    </span>
-                    <div
-                      className={`result-icon ${feedback.earned ? "success" : ""}`}
-                      aria-hidden="true"
-                    >
-                      {feedback.earned ? "✦" : "↻"}
+                  <div
+                    className={
+                      feedback.correct ? "feedback success" : "feedback guiding"
+                    }
+                  >
+                    {!feedback.earned && (
+                      <ProfileAvatar avatar={profile.avatar} size={64} />
+                    )}
+                    <div id="answer-feedback">
+                      <AnswerFeedback
+                        {...feedback}
+                        grown={game.grown.length}
+                        total={game.words.length}
+                      />
                     </div>
-                    <h2>
-                      {feedback.earned
-                        ? "That’s right!"
-                        : feedback.correct
-                          ? "You got it with help."
-                          : "Let’s check the spelling."}
-                    </h2>
-                    <p>
-                      {feedback.earned
-                        ? "Your plant grew!"
-                        : feedback.correct
-                          ? "You saw the spelling. Try this word again without looking."
-                          : "Check these letters, then try again. You can also move to the next word."}
-                    </p>
-                    {!feedback.correct && (
-                      <p className="previous-answer">
-                        You typed: <span>{feedback.answer}</span>
-                      </p>
-                    )}
-                    {feedback.correct ? (
-                      <div className="correct-word">{feedback.word}</div>
-                    ) : (
-                      <>
-                        <div
-                          className="letter-comparison"
-                          aria-label={`Correct spelling: ${feedback.word}`}
-                        >
-                          {alignSpelling(
-                            feedback.word,
-                            feedback.answer,
-                            true,
-                          ).map((part, i) => (
-                            <span
-                              className="letter-tile"
-                              data-kind={part.kind}
-                              key={i}
-                              aria-hidden="true"
-                            >
-                              {part.expected || part.actual}
-                              <small>
-                                {part.kind === "extra"
-                                  ? "−"
-                                  : part.kind === "missing"
-                                    ? "+"
-                                    : part.kind === "replace"
-                                      ? "↺"
-                                      : "✓"}
-                              </small>
-                            </span>
-                          ))}
-                        </div>
-                        <ul className="correction-notes">
-                          {alignSpelling(feedback.word, feedback.answer).map(
-                            (part, i) => (
-                              <li key={i}>
-                                {part.kind === "missing"
-                                  ? `Add “${part.expected}”.`
-                                  : part.kind === "extra"
-                                    ? `Leave out “${part.actual}”.`
-                                    : `Use “${part.expected}” instead of “${part.actual}”.`}
-                              </li>
-                            ),
-                          )}
-                        </ul>
-                      </>
-                    )}
                     {!feedback.correct && (
                       <button
                         className="button button-primary button-full"
                         ref={continueButton}
+                        aria-describedby="answer-feedback"
                         onClick={tryAgain}
                       >
-                        Try again <span aria-hidden="true">↻</span>
+                        Try again
                       </button>
                     )}
                     <button
                       className={`button ${feedback.correct ? "button-primary" : "button-light"} button-full`}
                       ref={feedback.correct ? continueButton : undefined}
+                      aria-describedby={
+                        feedback.correct ? "answer-feedback" : undefined
+                      }
                       onClick={next}
                     >
-                      {complete ? "See my harvest" : "Next word"}{" "}
-                      <span aria-hidden="true">→</span>
+                      {complete
+                        ? "See my harvest"
+                        : game.queue.length === 1 &&
+                            game.queue[0] === feedback.wordIndex
+                          ? "Try on my own"
+                          : "Next word"}
                     </button>
                   </div>
                 ) : complete ? (
                   <div className="complete-state">
-                    <span className="pixel-label">ROUND DONE</span>
-                    <div className="harvest-icon">
-                      <Sprout />
-                    </div>
-                    <h2>You did it!</h2>
+                    <Celebration>
+                      <ProfileAvatar avatar={profile.avatar} size={96} />
+                    </Celebration>
+                    <h2>Your garden is full!</h2>
                     <p>
-                      All {game.words.length} words grown. Come back another day
-                      to see what you remember.
+                      You grew{" "}
+                      {game.words.length === 1
+                        ? "your plant"
+                        : `all ${game.words.length} plants`}
+                      , {profile.name}!
                     </p>
-                    <div className="completion-stat">
-                      <strong>{game.words.length}</strong>
-                      <span>words practiced</span>
+                    <div
+                      className="harvest-words"
+                      aria-label="Words you spelled"
+                    >
+                      {game.grown.map((id, index) => (
+                        <span key={id}>
+                          <Crop index={index} size={28} />
+                          {game.words[id].text}
+                        </span>
+                      ))}
                     </div>
                     <button
                       className="button button-primary button-full"
@@ -897,38 +813,30 @@ export default function App({
                     >
                       Practice again
                     </button>
-                    <button className="text-button" onClick={edit}>
-                      Use a new word list
+                    <button className="text-button" onClick={onBack}>
+                      My gardens
                     </button>
-                    <p className="field-help">
-                      You finished this round. Practicing on other days helps
-                      you remember.
-                    </p>
                   </div>
                 ) : view === "home" ? (
                   <div className="start-state">
-                    <span className="pixel-label">LET’S PRACTICE</span>
-                    <div className="seed-packet">
-                      <Sprout />
-                      <span>
-                        WORD
-                        <br />
-                        SEEDS
-                      </span>
-                      <small>{game.words.length} words to practice</small>
-                    </div>
-                    <h2>Ready to spell?</h2>
+                    <ProfileAvatar avatar={profile.avatar} size={88} />
+                    <h2>
+                      {game.attempts
+                        ? "Ready to keep growing?"
+                        : "Ready to spell?"}
+                    </h2>
                     <p>
-                      Listen, then type the word.
-                      <br />
-                      Each correct answer grows a plant.
+                      {game.queue.length === 1
+                        ? "One word"
+                        : `${game.queue.length} words`}{" "}
+                      left to grow. Listen to a word or look at it first, then
+                      spell it on your own.
                     </p>
                     <button
                       className="button button-primary button-full"
                       onClick={() => start("grow")}
                     >
-                      {game.grown.length ? "Keep practicing" : "Start spelling"}{" "}
-                      <span aria-hidden="true">→</span>
+                      {game.attempts ? "Keep practicing" : "Listen & spell"}
                     </button>
                     <button
                       className="button button-light button-full"
@@ -936,28 +844,22 @@ export default function App({
                     >
                       Look & remember
                     </button>
-                    <span className="quiet-note">
-                      Take your time. There’s no timer.
-                    </span>
                   </div>
                 ) : (
                   <div className="active-practice">
-                    <div className="practice-top">
-                      <span className="pixel-label">
-                        {mode === "grow" ? "LISTEN & SPELL" : "LOOK & REMEMBER"}
-                      </span>
-                    </div>
                     <h2>
                       {mode === "learn" && studying
                         ? "Look at the word."
                         : "Type the word."}
                     </h2>
                     <p>
-                      {mode === "grow"
-                        ? "Listen, then type what you hear."
-                        : studying
-                          ? "Look at each letter. Then hide the word and try."
-                          : "Type the word you just saw."}
+                      {helped
+                        ? "Practice try · You’ll spell this word again on your own."
+                        : mode === "grow"
+                          ? "Listen, then type what you hear."
+                          : studying
+                            ? "Look at each letter. Then hide the word and try."
+                            : "Type the word you just saw."}
                     </p>
                     {mode === "grow" && (
                       <button
@@ -1056,7 +958,7 @@ export default function App({
                           }
                           type="submit"
                         >
-                          Check spelling <span aria-hidden="true">→</span>
+                          Check spelling
                         </button>
                         <button
                           className="text-button peek-button"
@@ -1096,44 +998,18 @@ export default function App({
                 )}
               </section>
             </div>
-            <section className="how-it-grows" aria-label="How it works">
-              <div>
-                <span className="step-number">1</span>
-                <div>
-                  <h3>Plant your words</h3>
-                  <p>Type your words or use a photo.</p>
-                </div>
-              </div>
-              <div>
-                <span className="step-number">2</span>
-                <div>
-                  <h3>Try each word</h3>
-                  <p>Missed a word? You can try again.</p>
-                </div>
-              </div>
-              <div>
-                <span className="step-number">3</span>
-                <div>
-                  <h3>Grow your garden</h3>
-                  <p>Spell all the words to finish.</p>
-                </div>
-              </div>
-            </section>
           </>
         )}
       </main>
       <footer>
-        <span>
-          <Sprout small />A little practice each day.
+        <span className="save-status" role="status">
+          {saved}
         </span>
-        <div>
-          <span className="save-status" role="status">
-            {saved}
-          </span>
-          <button className="text-button" onClick={backup} disabled={!ready}>
+        {view !== "editor" && (
+          <button className="text-button" onClick={backup}>
             Export backup
           </button>
-        </div>
+        )}
       </footer>
       {privacy && (
         <dialog
@@ -1153,25 +1029,27 @@ export default function App({
           </p>
           {settingsMessage && <p role="status">{settingsMessage}</p>}
           <fieldset disabled={settingsSaving} className="settings-fieldset">
-            <details className="garden-settings">
-              <summary>Restart this garden</summary>
-              <p className="field-help">
-                Clear the plants and answers from round {game.round}, then
-                practice the same word list from the beginning. The garden name
-                and words stay saved.
-              </p>
-              <button
-                type="button"
-                className="button button-light button-full restart-garden-button"
-                disabled={!game.attempts && !game.grown.length}
-                onClick={restartGarden}
-              >
-                Restart garden
-              </button>
-              {!game.attempts && !game.grown.length && (
-                <p className="field-help">This garden has not started yet.</p>
-              )}
-            </details>
+            {view !== "editor" && (
+              <details className="garden-settings">
+                <summary>Restart this garden</summary>
+                <p className="field-help">
+                  Clear the plants and answers from round {game.round}, then
+                  practice the same word list from the beginning. The garden
+                  name and words stay saved.
+                </p>
+                <button
+                  type="button"
+                  className="button button-light button-full restart-garden-button"
+                  disabled={!game.attempts && !game.grown.length}
+                  onClick={restartGarden}
+                >
+                  Restart garden
+                </button>
+                {!game.attempts && !game.grown.length && (
+                  <p className="field-help">This garden has not started yet.</p>
+                )}
+              </details>
+            )}
             <details>
               <summary>Restore a garden backup</summary>
               <label htmlFor="restore-garden">

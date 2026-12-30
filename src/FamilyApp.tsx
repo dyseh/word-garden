@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { get, set, entries, setMany } from "idb-keyval";
 import App from "./App";
 import Garden from "./Garden";
-import ProfileAvatar from "./ProfileAvatar";
+import ProfileAvatar, { Crop, Wordmark } from "./ProfileAvatar";
 import { useNaturalVoice } from "./useNaturalVoice";
 import { demo, validGame, type Game } from "./game";
 import {
@@ -21,9 +21,15 @@ import {
   type Family,
 } from "./family";
 import { helpKey, validHelp, type ApprovedHelp } from "./dictionary";
-import { NAVIGATION_KEY, practiceKey, readSession, writeSession, recoverNavigation } from "./sessionRecovery";
+import {
+  NAVIGATION_KEY,
+  practiceKey,
+  readSession,
+  writeSession,
+  recoverNavigation,
+} from "./sessionRecovery";
 import "./family.css";
-import "./familyLayout.css";
+
 let writes: Promise<unknown> = Promise.resolve();
 const id = () =>
   globalThis.crypto?.randomUUID?.() ??
@@ -93,7 +99,10 @@ export default function FamilyApp() {
           );
         if (alive) {
           setFamily(value);
-          const navigation = recoverNavigation(readSession(NAVIGATION_KEY), value);
+          const navigation = recoverNavigation(
+            readSession(NAVIGATION_KEY),
+            value,
+          );
           setProfileId(navigation.profileId);
           setGardenId(navigation.gardenId);
           setCreating(navigation.creating);
@@ -116,8 +125,13 @@ export default function FamilyApp() {
     };
   }, []);
   useEffect(() => {
-    if (loaded && !fatal) writeSession(NAVIGATION_KEY, { profileId, gardenId, creating, archived });
+    if (loaded && !fatal)
+      writeSession(NAVIGATION_KEY, { profileId, gardenId, creating, archived });
   }, [loaded, fatal, profileId, gardenId, creating, archived]);
+  useEffect(() => {
+    if (!gardenId && !creating)
+      window.scrollTo({ top: 0, behavior: "instant" });
+  }, [profileId, gardenId, creating, archived]);
   useEffect(() => {
     if (editing !== undefined) dialog.current?.showModal();
   }, [editing]);
@@ -332,58 +346,45 @@ export default function FamilyApp() {
   return (
     <>
       {(selected || creating) && profile ? (
-        <>
-          <nav className="profile-switch-bar" aria-label="Current gardener">
-            <div className="profile-switch-bar-content">
-              <div className="profile-switch-bar-active">
-                <ProfileAvatar avatar={profile.avatar} size={44} />
-                <div>
-                  <strong>{profile.name}</strong>
-                  <span className="family-active-title">
-                    {creating ? "New garden" : selected?.game.title}
-                  </span>
-                </div>
-              </div>
-              <div className="profile-switch-bar-actions">
-                <button
-                  className="button button-light button-small"
-                  onClick={leave}
-                >
-                  My gardens
-                </button>
-                <button
-                  className="button button-light button-small"
-                  onClick={picker}
-                >
-                  Switch gardener
-                </button>
-              </div>
-            </div>
-          </nav>
-          <App
-            key={creating ? `new-${profile.id}` : selected!.id}
-            sessionId={creating ? `new-${profile.id}` : selected!.id}
-            game={selected?.game ?? demo}
-            onGameChange={(game) => {
-              if (selected) changeGame(selected.id, game);
-            }}
-            onCreateGarden={createGarden}
-            onBack={leave}
-            initialEditor={creating}
-            saved={saved}
-            storageError={error}
-            naturalVoice={naturalVoice}
-          />
-        </>
+        <App
+          key={creating ? `new-${profile.id}` : selected!.id}
+          sessionId={creating ? `new-${profile.id}` : selected!.id}
+          game={selected?.game ?? demo}
+          onGameChange={(game) => {
+            if (selected) changeGame(selected.id, game);
+          }}
+          onCreateGarden={createGarden}
+          profile={profile}
+          onSwitch={picker}
+          onBack={leave}
+          initialEditor={creating}
+          saved={saved}
+          storageError={error}
+          naturalVoice={naturalVoice}
+        />
       ) : (
-        <main className="family-shell">
+        <main
+          className={
+            profile ? "family-shell collection" : "family-shell picker"
+          }
+        >
           <header className="family-header">
-            <button type="button" className="family-brand" onClick={picker}>
-              word<span>garden</span>
+            <button
+              type="button"
+              className="family-brand"
+              onClick={picker}
+              aria-label="Word Garden home"
+            >
+              <Wordmark />
             </button>
-            <div className="family-header-actions">
-              <span className="family-device-note">Saved on this device</span>
-            </div>
+            {profile && (
+              <button
+                className="button button-light button-small"
+                onClick={picker}
+              >
+                Switch gardener
+              </button>
+            )}
           </header>
           {!loaded ? (
             <div className="family-empty">
@@ -409,52 +410,58 @@ export default function FamilyApp() {
               {!fatal && !profile ? (
                 <>
                   <section className="family-intro">
-                    <span className="pixel-label">EVERYONE GETS A GARDEN</span>
+                    {!family.profiles.length && (
+                      <div className="welcoming-crew">
+                        <ProfileAvatar avatar="bunny" size={82} />
+                        <ProfileAvatar avatar="fox" size={100} />
+                        <ProfileAvatar avatar="frog" size={82} />
+                      </div>
+                    )}
                     <h1>Who’s ready to spell?</h1>
-                    <p>Pick your picture to find your words.</p>
+                    <p>
+                      {family.profiles.length
+                        ? "Choose your gardener to play."
+                        : "Spell words and watch your garden grow."}
+                    </p>
+                    <section className="profile-grid" aria-label="Gardeners">
+                      {family.profiles.map((p) => {
+                        const gardens = family.gardens.filter(
+                          (g) => g.profileId === p.id && !g.archived,
+                        );
+                        return (
+                          <button
+                            type="button"
+                            className="profile-card"
+                            key={p.id}
+                            onClick={() => chooseProfile(p.id)}
+                            aria-label={`Open ${p.name}'s gardens`}
+                          >
+                            <ProfileAvatar avatar={p.avatar} size={104} />
+                            <h2 className="profile-card-name">{p.name}</h2>
+                            <p className="profile-card-tagline">
+                              {gardens.length}{" "}
+                              {gardens.length === 1 ? "garden" : "gardens"}
+                            </p>
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        className={
+                          family.profiles.length
+                            ? "profile-card profile-add"
+                            : "button button-primary first-gardener"
+                        }
+                        disabled={family.profiles.length >= 30}
+                        onClick={() => editProfile(null)}
+                      >
+                        <span className="profile-plus" aria-hidden="true">
+                          +
+                        </span>
+                        <strong>Add a gardener</strong>
+                      </button>
+                    </section>
                   </section>
-                  <section className="profile-grid" aria-label="Gardeners">
-                    {family.profiles.map((p) => {
-                      const gardens = family.gardens.filter(
-                        (g) => g.profileId === p.id && !g.archived,
-                      );
-                      return (
-                        <button
-                          type="button"
-                          className="profile-card"
-                          key={p.id}
-                          onClick={() => chooseProfile(p.id)}
-                          aria-label={`Open ${p.name}'s gardens`}
-                        >
-                          <ProfileAvatar avatar={p.avatar} size={104} />
-                          <h2 className="profile-card-name">{p.name}</h2>
-                          <p className="profile-card-tagline">
-                            {gardens.length}{" "}
-                            {gardens.length === 1 ? "garden" : "gardens"}
-                          </p>
-                          <span className="profile-card-button">
-                            My gardens
-                          </span>
-                        </button>
-                      );
-                    })}
-                    <button
-                      type="button"
-                      className="profile-card profile-add"
-                      disabled={family.profiles.length >= 30}
-                      onClick={() => editProfile(null)}
-                    >
-                      <span className="profile-plus" aria-hidden="true">
-                        +
-                      </span>
-                      <strong>Add a gardener</strong>
-                      <span>Choose a name and picture</span>
-                    </button>
-                  </section>
-                  <p className="family-small-note">
-                    Each gardener has their own words and progress. No account
-                    needed.
-                  </p>
                 </>
               ) : !fatal && profile ? (
                 <>
@@ -462,15 +469,11 @@ export default function FamilyApp() {
                     <div className="family-person">
                       <ProfileAvatar avatar={profile.avatar} size={80} />
                       <div>
-                        <span className="pixel-label">YOUR GARDENS</span>
                         <h1>{profile.name}’s gardens</h1>
                         <p>Pick a list and keep growing.</p>
                       </div>
                     </div>
                     <div className="family-actions">
-                      <button className="button button-light" onClick={picker}>
-                        Switch gardener
-                      </button>
                       <button
                         className="button button-primary"
                         onClick={() => {
@@ -500,6 +503,11 @@ export default function FamilyApp() {
                   </div>
                   {!visible.length ? (
                     <section className="family-empty">
+                      <div className="crop-line">
+                        <Crop index={0} size={64} />
+                        <Crop index={7} size={80} />
+                        <Crop index={3} size={64} />
+                      </div>
                       <h2>
                         {archived
                           ? "No gardens saved away."

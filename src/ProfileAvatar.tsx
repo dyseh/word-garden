@@ -1,197 +1,290 @@
-type AvatarType =
-  "fox" | "bunny" | "cat" | "frog" | "bear" | "owl" | "bee" | "penguin";
+import type { AvatarId } from "./family";
 
-interface ProfileAvatarProps {
-  avatar: AvatarType;
+// Each portrait uses the same 20-pixel grid and dark ink.
+const portraits = {
+  fox: (
+    <>
+      <path d="M2 2h3v1h2v2h6V3h2V2h3v9h1v3h-2v1h-2v1h-2v1H7v-1H5v-1H3v-1H1v-3h1z" />
+      <path fill="#ed8943" d="M3 3h2v1h1v2h8V4h1V3h2v9H3z" />
+      <path
+        fill="#fff5da"
+        d="M3 5h1v1h1v2H3zm14 0h-1v1h-1v2h2zM2 11h4v1h2v1h4v-1h2v-1h4v2h-2v1h-2v1h-2v1H8v-1H6v-1H4v-1H2z"
+      />
+      <path d="M9 12h2v2H9z" />
+    </>
+  ),
+  bunny: (
+    <>
+      <path d="M4 1h3v1h1v5h4V2h1V1h3v1h1v7h1v6h-1v1h-2v1H5v-1H3v-1H2V9h1V2h1z" />
+      <path
+        fill="#fff9e9"
+        d="M4 2h3v6h6V2h3v8h1v4h-1v1h-2v1H6v-1H4v-1H3v-4h1z"
+      />
+      <path
+        fill="#efa690"
+        d="M5 3h1v5H5zm9 0h1v5h-1zM4 13h2v1H4zm10 0h2v1h-2z"
+      />
+      <path d="M9 13h2v1H9z" />
+    </>
+  ),
+  cat: (
+    <>
+      <path d="M2 3h3v1h1v1h1v1h6V5h1V4h1V3h3v12h-2v1h-2v1H6v-1H4v-1H2z" />
+      <path
+        fill="#a5abc0"
+        d="M3 4h2v1h1v2h8V5h1V4h2v10h-2v1h-2v1H7v-1H5v-1H3z"
+      />
+      <path fill="#fff4db" d="M9 10h2v2h2v3h-1v1H8v-1H7v-3h2z" />
+      <path d="M9 13h2v1H9zM1 12h4v1H1zm14 0h4v1h-4z" />
+    </>
+  ),
+  frog: (
+    <>
+      <path d="M4 4h4v1h1v2h2V5h1V4h4v1h1v1h1v4h1v5h-2v1h-2v1H5v-1H3v-1H1v-5h1V6h1V5h1z" />
+      <path
+        fill="#9ac85d"
+        d="M4 5h4v3h4V5h4v1h1v5h1v3h-2v1h-2v1H6v-1H4v-1H2v-3h1V6h1z"
+      />
+      <path fill="#fff8dc" d="M4 6h4v4H4zm8 0h4v4h-4z" />
+      <path d="M6 12h1v1h6v-1h1v2H6z" />
+    </>
+  ),
+  bear: (
+    <>
+      <path d="M3 4h4v1h6V4h4v1h1v4h-1v1h1v5h-2v1h-2v1H6v-1H4v-1H2v-5h1V9H2V5h1z" />
+      <path
+        fill="#bf8959"
+        d="M3 5h3v1h8V5h3v3h-2v2h2v4h-2v1h-2v1H7v-1H5v-1H3v-4h2V8H3z"
+      />
+      <path fill="#f9d79e" d="M8 11h4v1h1v3h-1v1H8v-1H7v-3h1z" />
+      <path d="M9 12h2v2H9z" />
+    </>
+  ),
+  owl: (
+    <>
+      <path d="M2 3h2v1h2v1h8V4h2V3h2v11h-1v2h-2v1H5v-1H3v-2H2z" />
+      <path fill="#b17954" d="M3 5h2v1h10V5h2v9h-1v1h-2v1H6v-1H4v-1H3z" />
+      <path
+        fill="#fff3d4"
+        d="M5 7h3v1h1v1h2V8h1V7h3v1h1v1h1v3h-1v1h-1v1h-3v-1H8v1H5v-1H4v-1H3V9h1V8h1z"
+      />
+      <path fill="#efaf37" d="M9 12h2v3H9z" />
+    </>
+  ),
+  bee: (
+    <>
+      <path d="M5 2h2v2h1v2h4V4h1V2h2v2h-1v3h2v1h1v2h2v5h-3v1h-2v1H6v-1H4v-1H1v-5h2V8h1V7h2V4H5z" />
+      <path
+        fill="#ffca4e"
+        d="M6 7h8v1h2v2h1v3h-2v1h-2v1H7v-1H5v-1H3v-3h1V8h2zM7 16h6v1H7z"
+      />
+      <path d="M9 12h2v1H9z" />
+      <path fill="#ecae75" d="M5 12h2v1H5zm8 0h2v1h-2z" />
+    </>
+  ),
+  penguin: (
+    <>
+      <path d="M7 3h6v1h2v1h1v2h1v6h1v3h-3v1H5v-1H2v-3h1V7h1V5h1V4h2z" />
+      <path
+        fill="#fff8e6"
+        d="M6 7h2v1h1v1h2V8h1V7h2v1h1v4h1v2h-1v1h-1v1H6v-1H5v-1H4v-2h1V8h1z"
+      />
+      <path fill="#ef9a39" d="M8 12h4v2H8z" />
+    </>
+  ),
+};
+
+export default function ProfileAvatar({
+  avatar,
+  size = 72,
+}: {
+  avatar: AvatarId;
   size?: number;
+}) {
+  const eyeY = avatar === "frog" ? 7 : avatar === "bunny" ? 11 : 10;
+  return (
+    <svg
+      className="sprite"
+      aria-hidden="true"
+      viewBox="0 0 20 20"
+      width={size}
+      fill="#33362e"
+      shapeRendering="crispEdges"
+    >
+      {portraits[avatar]}
+      <path transform={`translate(0 ${eyeY})`} d="M6 0h1v2H6zm7 0h1v2h-1z" />
+    </svg>
+  );
 }
 
-const avatarSvgs: Record<AvatarType, string> = {
-  fox: `<svg shape-rendering="crispEdges" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
-    <!-- Ears -->
-    <rect x="4" y="2" width="4" height="4" fill="#E8752C"/>
-    <rect x="5" y="3" width="2" height="2" fill="#FFF8DC"/>
-    <rect x="24" y="2" width="4" height="4" fill="#E8752C"/>
-    <rect x="25" y="3" width="2" height="2" fill="#FFF8DC"/>
-    <!-- Head -->
-    <rect x="6" y="6" width="20" height="16" fill="#E8752C"/>
-    <rect x="7" y="7" width="18" height="14" fill="#F4A460"/>
-    <!-- Face white -->
-    <rect x="8" y="8" width="16" height="12" fill="#FFF8DC"/>
-    <!-- Eyes -->
-    <rect x="10" y="10" width="2" height="3" fill="#000"/>
-    <rect x="20" y="10" width="2" height="3" fill="#000"/>
-    <!-- Snout white -->
-    <rect x="10" y="13" width="12" height="4" fill="#FFF8DC"/>
-    <!-- Nose -->
-    <rect x="14" y="14" width="4" height="2" fill="#000"/>
-    <!-- Mouth -->
-    <rect x="14" y="16" width="1" height="1" fill="#000"/>
-    <rect x="17" y="16" width="1" height="1" fill="#000"/>
-    <!-- Chin -->
-    <rect x="9" y="19" width="14" height="2" fill="#FFF8DC"/>
-  </svg>`,
+const crops = [
+  {
+    name: "a carrot",
+    art: (
+      <>
+        <path
+          fill="#dd672e"
+          d="M2 14h1v-3h1V9h1V7h2V5h4v1h1v1h1v4h-2v1H9v1H7v1H5v1H2z"
+        />
+        <path fill="#ff9c3d" d="M3 12h1V9h1V7h2V6h3v1h1v3H9v1H7v1H5v1H3z" />
+        <path fill="#b64e22" d="M5 8h2v1H5zm3 2h2v1H8z" />
+        <path fill="#548842" d="M9 5V2h2v2h1V1h2v3h-1v1h3v2h-4V5z" />
+      </>
+    ),
+  },
+  {
+    name: "a tomato",
+    art: (
+      <>
+        <path
+          fill="#c64733"
+          d="M4 4h8v1h2v2h1v5h-2v2h-2v1H5v-1H3v-2H1V7h1V5h2z"
+        />
+        <path fill="#f3674a" d="M4 5h8v1h1v5h-2v2H5v-1H3v-2H2V7h2z" />
+        <path fill="#ffb98b" d="M4 7h2v1H4z" />
+        <path fill="#477337" d="M4 3h3V1h2v3h3v1h-2v2H9V6H7v1H5V6h1V5H4z" />
+      </>
+    ),
+  },
+  {
+    name: "an ear of corn",
+    art: (
+      <>
+        <path fill="#e5a126" d="M6 1h4v1h1v2h1v8H4V4h1V2h1z" />
+        <path
+          fill="#ffdc62"
+          d="M6 2h4v1H6zM5 4h2v2H5zm3 0h2v2H8zM5 7h2v2H5zm3 0h2v2H8z"
+        />
+        <path
+          fill="#4f7e39"
+          d="M2 6h2v1h2v2h2v2h1V9h2V7h3v5h-2v2h-2v1H6v-1H4v-2H2z"
+        />
+        <path fill="#92b84e" d="M2 6h2v1h2v2h2v2h1v3H7v-2H5v-2H3V9H2z" />
+      </>
+    ),
+  },
+  {
+    name: "a strawberry",
+    art: (
+      <>
+        <path
+          fill="#d54443"
+          d="M4 4h8v1h2v5h-1v2h-2v2H9v1H7v-1H5v-2H3v-2H2V5h2z"
+        />
+        <path fill="#f56358" d="M4 5h8v5h-2v2H6v-1H4v-1H3V7h1z" />
+        <path fill="#fff1a5" d="M5 7h1v2H5zm5 0h1v2h-1zm-3 3h1v2H7z" />
+        <path fill="#507d37" d="M4 2h2v1h1V1h2v2h3v2H9v2H7V5H4z" />
+      </>
+    ),
+  },
+  {
+    name: "blueberries",
+    art: (
+      <>
+        <path fill="#598443" d="M3 1h4v1h2v2h1V3h4v2h-2v1H6V5H4z" />
+        <path
+          fill="#424b86"
+          d="M4 5h4v1h1V5h4v1h2v5h-2v1h-2v2H9v1H6v-1H4v-2H2v-2H1V7h1V6h2z"
+        />
+        <path
+          fill="#7887cd"
+          d="M3 6h4v3H5v1H2V7h1zm7 0h3v1h1v3h-3V9h-1zm-4 4h3v3H6z"
+        />
+      </>
+    ),
+  },
+  {
+    name: "a pumpkin",
+    art: (
+      <>
+        <path fill="#53733a" d="M5 1h3v1h1v4H7V3H5z" />
+        <path fill="#c45b26" d="M3 5h3V4h4v1h3v1h2v6h-2v2H3v-2H1V6h2z" />
+        <path
+          fill="#f78f33"
+          d="M3 6h2v6H2V7h1zm4-1h2v8H6V6h1zm4 1h2v1h1v5h-3z"
+        />
+      </>
+    ),
+  },
+  {
+    name: "an eggplant",
+    art: (
+      <>
+        <path
+          fill="#603e7f"
+          d="M8 4h5v6h-2v2H9v2H7v1H3v-1H1V9h1V8h2V7h2V6h2z"
+        />
+        <path fill="#9564ae" d="M8 5h3v3H9v2H7v2H2V9h2V8h2V7h2z" />
+        <path fill="#527637" d="M12 1h2v2h-1v1h1v3h-2V6h-2V5H7V4h1V3h4z" />
+      </>
+    ),
+  },
+  {
+    name: "a sunflower",
+    art: (
+      <>
+        <path
+          fill="#4b793b"
+          d="M7 8h2v4h2v-2h3v3h-2v1H9v1H7v-2H4v-1H2V9h3v1h2z"
+        />
+        <path fill="#f2b339" d="M7 0h2v2h3v2h2v3h-2v2H9v2H7V9H4V7H2V4h2V2h3z" />
+        <path fill="#69432b" d="M6 3h4v1h1v3h-1v1H6V7H5V4h1z" />
+      </>
+    ),
+  },
+];
 
-  bunny: `<svg shape-rendering="crispEdges" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
-    <!-- Ears -->
-    <rect x="8" y="0" width="3" height="8" fill="#E8B4E3"/>
-    <rect x="8" y="1" width="1" height="6" fill="#FFF8DC"/>
-    <rect x="21" y="0" width="3" height="8" fill="#E8B4E3"/>
-    <rect x="22" y="1" width="1" height="6" fill="#FFF8DC"/>
-    <!-- Head -->
-    <rect x="6" y="8" width="20" height="16" fill="#E8B4E3"/>
-    <rect x="7" y="9" width="18" height="14" fill="#F8D7F4"/>
-    <!-- Face white -->
-    <rect x="8" y="10" width="16" height="12" fill="#FFF8DC"/>
-    <!-- Eyes -->
-    <rect x="10" y="12" width="2" height="2" fill="#000"/>
-    <rect x="20" y="12" width="2" height="2" fill="#000"/>
-    <!-- Nose pink -->
-    <rect x="15" y="15" width="2" height="2" fill="#E8B4E3"/>
-    <!-- Mouth -->
-    <rect x="14" y="17" width="1" height="1" fill="#000"/>
-    <rect x="17" y="17" width="1" height="1" fill="#000"/>
-    <!-- Whiskers -->
-    <rect x="6" y="14" width="2" height="1" fill="#000"/>
-    <rect x="24" y="14" width="2" height="1" fill="#000"/>
-  </svg>`,
+export function cropName(index: number) {
+  return crops[index % crops.length].name;
+}
 
-  cat: `<svg shape-rendering="crispEdges" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
-    <!-- Ears -->
-    <rect x="6" y="2" width="3" height="5" fill="#8B4513"/>
-    <rect x="7" y="3" width="1" height="3" fill="#FFB6C1"/>
-    <rect x="23" y="2" width="3" height="5" fill="#8B4513"/>
-    <rect x="24" y="3" width="1" height="3" fill="#FFB6C1"/>
-    <!-- Head -->
-    <rect x="6" y="7" width="20" height="16" fill="#8B4513"/>
-    <rect x="7" y="8" width="18" height="14" fill="#A0522D"/>
-    <!-- Face cream -->
-    <rect x="8" y="9" width="16" height="12" fill="#FFEFD5"/>
-    <!-- Eyes -->
-    <rect x="10" y="11" width="2" height="3" fill="#90EE90"/>
-    <rect x="20" y="11" width="2" height="3" fill="#90EE90"/>
-    <rect x="11" y="12" width="1" height="1" fill="#000"/>
-    <rect x="21" y="12" width="1" height="1" fill="#000"/>
-    <!-- Nose -->
-    <rect x="15" y="15" width="2" height="2" fill="#FFB6C1"/>
-    <!-- Mouth -->
-    <rect x="14" y="17" width="1" height="1" fill="#000"/>
-    <rect x="17" y="17" width="1" height="1" fill="#000"/>
-  </svg>`,
-
-  frog: `<svg shape-rendering="crispEdges" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
-    <!-- Head spots -->
-    <rect x="6" y="6" width="4" height="4" fill="#6B8E23"/>
-    <rect x="22" y="6" width="4" height="4" fill="#6B8E23"/>
-    <!-- Head -->
-    <rect x="6" y="10" width="20" height="12" fill="#7CB342"/>
-    <rect x="7" y="11" width="18" height="10" fill="#8BC34A"/>
-    <!-- Face -->
-    <rect x="8" y="12" width="16" height="8" fill="#CDDC39"/>
-    <!-- Eyes -->
-    <rect x="10" y="10" width="3" height="3" fill="#FFF"/>
-    <rect x="11" y="11" width="1" height="1" fill="#000"/>
-    <rect x="19" y="10" width="3" height="3" fill="#FFF"/>
-    <rect x="20" y="11" width="1" height="1" fill="#000"/>
-    <!-- Mouth -->
-    <rect x="12" y="17" width="8" height="1" fill="#000"/>
-    <rect x="13" y="18" width="6" height="1" fill="#7CB342"/>
-  </svg>`,
-
-  bear: `<svg shape-rendering="crispEdges" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
-    <!-- Ears -->
-    <rect x="5" y="4" width="3" height="3" fill="#2F1B10"/>
-    <rect x="24" y="4" width="3" height="3" fill="#2F1B10"/>
-    <!-- Head -->
-    <rect x="5" y="7" width="22" height="16" fill="#654321"/>
-    <rect x="6" y="8" width="20" height="14" fill="#8B4513"/>
-    <!-- Face tan -->
-    <rect x="8" y="10" width="16" height="10" fill="#D2B48C"/>
-    <!-- Eyes -->
-    <rect x="10" y="12" width="2" height="2" fill="#000"/>
-    <rect x="20" y="12" width="2" height="2" fill="#000"/>
-    <!-- Nose -->
-    <rect x="15" y="15" width="2" height="2" fill="#000"/>
-    <!-- Mouth -->
-    <rect x="14" y="17" width="1" height="1" fill="#000"/>
-    <rect x="17" y="17" width="1" height="1" fill="#000"/>
-    <!-- Snout definition -->
-    <rect x="9" y="17" width="14" height="1" fill="#C9A876"/>
-  </svg>`,
-
-  owl: `<svg shape-rendering="crispEdges" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
-    <!-- Head -->
-    <rect x="6" y="6" width="20" height="18" fill="#6B5344"/>
-    <rect x="7" y="7" width="18" height="16" fill="#8B6E47"/>
-    <!-- Face -->
-    <rect x="8" y="8" width="16" height="14" fill="#D4A574"/>
-    <!-- Large eyes -->
-    <rect x="9" y="10" width="4" height="4" fill="#FFF"/>
-    <rect x="10" y="11" width="2" height="2" fill="#000"/>
-    <rect x="19" y="10" width="4" height="4" fill="#FFF"/>
-    <rect x="20" y="11" width="2" height="2" fill="#000"/>
-    <!-- Nose/beak -->
-    <rect x="15" y="15" width="2" height="2" fill="#8B6E47"/>
-    <!-- Mouth -->
-    <rect x="14" y="17" width="1" height="1" fill="#000"/>
-    <rect x="17" y="17" width="1" height="1" fill="#000"/>
-    <!-- Tuft lines -->
-    <rect x="7" y="5" width="2" height="1" fill="#6B5344"/>
-    <rect x="23" y="5" width="2" height="1" fill="#6B5344"/>
-  </svg>`,
-
-  bee: `<svg shape-rendering="crispEdges" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
-    <!-- Wings -->
-    <rect x="2" y="8" width="4" height="6" fill="#E6F3FF" opacity="0.7"/>
-    <rect x="26" y="8" width="4" height="6" fill="#E6F3FF" opacity="0.7"/>
-    <!-- Body stripes -->
-    <rect x="10" y="6" width="12" height="3" fill="#FFD700"/>
-    <rect x="10" y="9" width="12" height="3" fill="#000"/>
-    <rect x="10" y="12" width="12" height="3" fill="#FFD700"/>
-    <rect x="10" y="15" width="12" height="3" fill="#000"/>
-    <rect x="10" y="18" width="12" height="3" fill="#FFD700"/>
-    <!-- Head -->
-    <rect x="11" y="20" width="10" height="4" fill="#000"/>
-    <!-- Eyes -->
-    <rect x="13" y="21" width="1" height="1" fill="#FFF"/>
-    <rect x="18" y="21" width="1" height="1" fill="#FFF"/>
-    <!-- Stinger -->
-    <rect x="15" y="24" width="2" height="3" fill="#FFD700"/>
-  </svg>`,
-
-  penguin: `<svg shape-rendering="crispEdges" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
-    <!-- Head -->
-    <rect x="9" y="4" width="14" height="10" fill="#000"/>
-    <!-- White face -->
-    <rect x="10" y="6" width="12" height="7" fill="#FFF"/>
-    <!-- Eyes -->
-    <rect x="11" y="7" width="2" height="2" fill="#000"/>
-    <rect x="19" y="7" width="2" height="2" fill="#000"/>
-    <!-- Body -->
-    <rect x="8" y="14" width="16" height="12" fill="#000"/>
-    <!-- Belly white -->
-    <rect x="10" y="15" width="12" height="10" fill="#FFF"/>
-    <!-- Feet -->
-    <rect x="10" y="26" width="3" height="2" fill="#FF8C00"/>
-    <rect x="19" y="26" width="3" height="2" fill="#FF8C00"/>
-    <!-- Beak -->
-    <rect x="14" y="11" width="4" height="2" fill="#FF8C00"/>
-  </svg>`,
-};
-
-const ProfileAvatar = ({ avatar, size = 72 }: ProfileAvatarProps) => {
+export function Crop({
+  index,
+  size = "100%",
+}: {
+  index: number;
+  size?: number | string;
+}) {
   return (
-    <div
-      className="profile-avatar"
-      style={{
-        width: size,
-        height: size,
-        display: "inline-block",
-      }}
-      dangerouslySetInnerHTML={{ __html: avatarSvgs[avatar] }}
+    <svg
+      className="sprite"
+      width={size}
       aria-hidden="true"
-    />
+      viewBox="0 0 16 16"
+      shapeRendering="crispEdges"
+    >
+      {crops[index % crops.length].art}
+    </svg>
   );
-};
+}
 
-export default ProfileAvatar;
+export function Sprout() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="1em"
+      height="1em"
+      shapeRendering="crispEdges"
+    >
+      <path
+        fill="#264823"
+        d="M10 10h4v13h-4zM1 2h9v2h3v3h1v8H6v-2H3v-3H1zM14 6h3V4h7v8h-2v2h-3v2h-6V8h1z"
+      />
+      <path
+        fill="#6DB333"
+        d="M3 4h6v2h3v7H7v-2H5V9H3zM16 8h2V6h4v5h-3v2h-4zM12 15h1v6h-1z"
+      />
+      <path fill="#d4f657" d="M3 4h6v2H3zM9 6h2v2H9zM17 8h2V6h3v2h-3v2h-2z" />
+    </svg>
+  );
+}
+
+export function Wordmark() {
+  return (
+    <span className="wordmark">
+      <Sprout />
+      Word<span>Garden</span>
+    </span>
+  );
+}

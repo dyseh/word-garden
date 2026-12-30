@@ -260,14 +260,12 @@ export default function PhotoImport({
     <section className="photo-import" aria-labelledby="photo-heading">
       <div className="photo-title">
         <div>
-          <span className="pixel-label">Get words from a photo</span>
           <h3 id="photo-heading">Add a photo</h3>
         </div>
         <span className="photo-local">No upload</span>
       </div>
       <p className="field-help">
-        Works best with printed English lists. Crop out names and instructions.
-        Your photo stays on this device. It isn’t uploaded or saved.
+        Crop a printed list to just the words. Your photo stays on this device.
       </p>
       <input
         ref={fileInput}

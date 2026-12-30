@@ -1,7 +1,8 @@
 .photo-import {
+  border-radius: 12px;
   border: 2px dashed #bccba8;
   background: #f4f6e9;
-  padding: 18px;
+  padding: 12px;
   margin: 20px 0;
 }
 .photo-title {
@@ -12,10 +13,10 @@
 }
 .photo-title h3 {
   font-size: 18px;
-  margin-top: 6px;
+  margin-top: 0;
 }
 .photo-local {
-  font-size: 10px;
+  font-size: 13px;
   color: #426139;
   font-weight: 800;
   white-space: nowrap;
