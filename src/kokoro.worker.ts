@@ -1,14 +1,24 @@
 import { KokoroTTS } from "kokoro-js";
 import { env } from "@huggingface/transformers";
+import runtime from "../node_modules/@huggingface/transformers/dist/ort-wasm-simd-threaded.jsep.mjs?url";
+import binary from "../node_modules/@huggingface/transformers/dist/ort-wasm-simd-threaded.jsep.wasm?url";
 import { joinWithPauses } from "./speechPrompt";
 import { kokoroSegmentText } from "./kokoroText";
+import { wordPhones } from "./kokoroDictionary";
 const workerScope = self as unknown as {
   postMessage(message: unknown, transfer?: Transferable[]): void;
 };
 
 // Single-threaded WASM needs no COOP/COEP headers and keeps computation off the UI.
 env.allowLocalModels = false;
-if (env.backends.onnx.wasm) env.backends.onnx.wasm.numThreads = 1;
+if (env.backends.onnx.wasm) {
+  env.backends.onnx.wasm.numThreads = 1;
+  // Use the runtime shipped with Transformers instead of loading code from a CDN.
+  env.backends.onnx.wasm.wasmPaths = {
+    mjs: new URL(runtime, self.location.href).href,
+    wasm: new URL(binary, self.location.href).href,
+  };
+}
 let tts: KokoroTTS | null = null;
 const cache = new Map<string, { samples: Float32Array; rate: number }>();
 let busy = false;
@@ -17,6 +27,7 @@ self.onmessage = async (
     id: number;
     type: "load" | "generate";
     segments?: string[];
+    alternate?: boolean;
   }>,
 ) => {
   const { id, type, segments = [] } = event.data;
@@ -74,11 +85,27 @@ self.onmessage = async (
       const chunks: Float32Array[] = [];
       let rate = 24000;
       for (const [index, segment] of segments.entries()) {
-        const text = kokoroSegmentText(segment, index, segments.length);
-        const key = JSON.stringify([text, speed]);
+        // Only the isolated bookends are dictionary words. Leave sentences
+        // and clues to Kokoro's normal text frontend for connected speech.
+        const isolated =
+          segments.length > 1 && (index === 0 || index === segments.length - 1);
+        const phones = isolated
+          ? wordPhones(segment, event.data.alternate)
+          : undefined;
+        const text =
+          isolated && event.data.alternate && !phones
+            ? `The word is ${segment}.`
+            : kokoroSegmentText(segment, index, segments.length);
+        const key = JSON.stringify([text, phones, speed]);
         let audio = cache.get(key);
         if (!audio) {
-          const result = await tts.generate(text, { voice: "af_heart", speed });
+          const options = { voice: "af_heart", speed } as const;
+          const result = phones
+            ? await tts.generate_from_ids(
+                tts.tokenizer(phones + ".").input_ids,
+                options,
+              )
+            : await tts.generate(text, options);
           audio = { samples: result.audio, rate: result.sampling_rate };
           if (cache.size >= 12) cache.delete(cache.keys().next().value!);
           cache.set(key, audio);

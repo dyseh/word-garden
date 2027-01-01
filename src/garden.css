@@ -7,7 +7,7 @@
 }
 .plot {
   position: absolute;
-  top: 68%;
+  top: 71%;
   left: 50%;
   transform: translate(-50%, -50%);
   display: grid;
@@ -54,6 +54,10 @@
   height: auto;
   bottom: 34%;
   z-index: 1;
+}
+.plant > .miss-mark {
+  width: 44%;
+  bottom: 40%;
 }
 .ripe {
   width: 58%;
@@ -102,5 +106,22 @@
   to {
     transform: translateY(-24px);
     opacity: 0;
+  }
+}
+.farm-hen {
+  transform-origin: 5px 11px;
+  animation: peck 7s steps(3) infinite;
+}
+@keyframes peck {
+  0%,
+  68%,
+  76%,
+  84%,
+  100% {
+    transform: none;
+  }
+  72%,
+  80% {
+    transform: rotate(-24deg);
   }
 }

@@ -1,13 +1,31 @@
 import { useEffect, useRef, useState } from "react";
 import { get, set } from "idb-keyval";
-import Garden from "./Garden";
+import Garden, { MissMark } from "./Garden";
 import PhotoImport from "./PhotoImport";
+import { prepareClues, type Clue } from "./autoClues";
 import WordHelp from "./WordHelp";
+import { skipWord } from "./gardenLists";
+import Pronunciation from "./Pronunciation";
+import {
+  correction,
+  retrySound,
+  spokenWord,
+  type Pronunciations,
+} from "./pronunciationRules";
 import "./settings.css";
 import AnswerFeedback, { Celebration } from "./AnswerFeedback";
-import ProfileAvatar, { Crop, Sprout, Wordmark } from "./ProfileAvatar";
+import Harvest from "./Harvest";
+import { Animal } from "./Farm";
+import { original, rewards } from "./rewards";
+import ProfileAvatar, { Sprout, Wordmark } from "./ProfileAvatar";
 import type { Profile } from "./family";
 import { chooseVoice, childFriendlyVoices } from "./voices";
+import {
+  cancelDeviceSpeech,
+  download,
+  speakDevice,
+  watchVoices,
+} from "./device";
 import { useNaturalVoice } from "./useNaturalVoice";
 import {
   SETTINGS_KEY,
@@ -18,6 +36,11 @@ import {
 import { PAUSE_MS, promptSegments } from "./speechPrompt";
 import {
   answerGame,
+  MAX_WORDS,
+  MAX_LIST_LENGTH,
+  shuffleQueue,
+  missedWords,
+  practiceMissed,
   newGame,
   parseWords,
   restartGame,
@@ -44,6 +67,9 @@ type Mode = "grow" | "learn";
 export default function App({
   sessionId,
   profile,
+  plants,
+  onCustomize,
+  onPicnic,
   onSwitch,
   game,
   onGameChange,
@@ -53,9 +79,15 @@ export default function App({
   saved,
   storageError,
   naturalVoice,
+  pronunciations,
+  signedIn,
+  onPronunciation,
 }: {
   sessionId: string;
   profile: Profile;
+  plants: number;
+  onCustomize: () => void;
+  onPicnic: () => void;
   onSwitch: () => void;
   game: Game;
   onGameChange: (game: Game) => void;
@@ -65,6 +97,9 @@ export default function App({
   saved: string;
   storageError: string;
   naturalVoice: ReturnType<typeof useNaturalVoice>;
+  pronunciations?: Pronunciations;
+  signedIn: boolean;
+  onPronunciation: (word: string, sound: string | null) => Promise<void>;
 }) {
   const setGame = onGameChange;
   const [recovered] = useState(() =>
@@ -78,6 +113,7 @@ export default function App({
   useEffect(() => () => answerSounds.dispose(), [answerSounds]);
   const [helped, setHelped] = useState(recovered.helpedWord === game.queue[0]);
   const [revealed, setRevealed] = useState(false);
+  const [deferred, setDeferred] = useState(false);
   const [studying, setStudying] = useState(recovered.mode === "learn");
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [error, setError] = useState("");
@@ -114,6 +150,10 @@ export default function App({
   const [speaking, setSpeaking] = useState(false);
   const [heard, setHeard] = useState(false);
   const [privacy, setPrivacy] = useState(false);
+  const [onlineClues, setOnlineClues] = useState(false);
+  const [clues, setClues] = useState<Map<string, Clue>>(new Map());
+  const currentWord = useRef<string | undefined>(undefined);
+  currentWord.current = game.words[game.queue[0]]?.text;
   const [autoPrepare, setAutoPrepare] = useState(false);
   const [settingsReady, setSettingsReady] = useState(false);
   const [settingsSaving, setSettingsSaving] = useState(false);
@@ -126,6 +166,7 @@ export default function App({
     setVoiceRate(value.rate);
     setRemoteAllowed(value.remoteAllowed);
     setAutoPrepare(value.autoPrepare);
+    setOnlineClues(value.onlineClues === true);
   }
   function openSettings() {
     stopSpeech();
@@ -150,11 +191,12 @@ export default function App({
       rate: voiceRate,
       remoteAllowed,
       autoPrepare,
+      onlineClues,
     };
     try {
       await set(SETTINGS_KEY, value);
       savedSettings.current = value;
-      setSettingsMessage("Voice settings saved.");
+      setSettingsMessage("Settings saved.");
       setPrivacy(false);
       if (value.engine === "kokoro" && value.autoPrepare)
         void naturalVoice.load();
@@ -207,13 +249,45 @@ export default function App({
   useEffect(() => {
     if (privacy) privacyDialog.current?.showModal();
   }, [privacy]);
+  const useOnline = savedSettings.current.onlineClues === true;
+  useEffect(() => {
+    if (!settingsReady || initialEditor) return;
+    const controller = new AbortController();
+    let active = false;
+    function prepare() {
+      if (active || controller.signal.aborted) return;
+      active = true;
+      void prepareClues(
+        game.words.map((w) => w.text),
+        useOnline,
+        controller.signal,
+        setClues,
+        () => currentWord.current,
+      ).finally(() => {
+        active = false;
+      });
+    }
+    prepare();
+    window.addEventListener("online", prepare);
+    return () => {
+      controller.abort();
+      window.removeEventListener("online", prepare);
+    };
+  }, [settingsReady, initialEditor, game.words, useOnline]);
+  const unlock = feedback?.earned
+    ? rewards.find((item) => item.at === plants)
+    : undefined;
+  const nextReward = rewards.find((item) => item.at > plants);
   const complete = game.queue.length === 0;
+  const missedCount = missedWords(game).length;
   const word = game.words[game.queue[0]];
   const availableVoices = childFriendlyVoices(voices, remoteAllowed);
   const voice = chooseVoice(availableVoices, voiceId);
   const isPlaying = view === "play" && (!complete || !!feedback);
   const prefetchKey = JSON.stringify(
-    game.queue.slice(0, 3).map((i) => promptSegments(game.words[i])),
+    game.queue
+      .slice(0, 3)
+      .map((i) => promptSegments(spokenWord(game.words[i], pronunciations))),
   );
   useEffect(() => {
     if (
@@ -225,10 +299,11 @@ export default function App({
       naturalVoice.prefetch(JSON.parse(prefetchKey));
   }, [prefetchKey, speechEngine, naturalVoice.status, privacy, view]);
   let previewCount = 0;
+  let previewError = "";
   try {
-    previewCount = parseWords(list).length;
-  } catch {
-    /* validation shown on submit */
+    if (list.trim()) previewCount = parseWords(list).length;
+  } catch (cause) {
+    if (cause instanceof Error) previewError = cause.message;
   }
   useEffect(() => {
     if (!isPlaying) {
@@ -243,18 +318,9 @@ export default function App({
       });
     }
     if (feedback) continueButton.current?.focus({ preventScroll: true });
-  }, [view, isPlaying, feedback]);
+  }, [view, isPlaying, feedback, game.words]);
 
-  useEffect(() => {
-    if (!("speechSynthesis" in window)) return;
-    const sync = () => setVoices(window.speechSynthesis.getVoices());
-    sync();
-    window.speechSynthesis.addEventListener("voiceschanged", sync);
-    return () => {
-      window.speechSynthesis.removeEventListener("voiceschanged", sync);
-      window.speechSynthesis.cancel();
-    };
-  }, []);
+  useEffect(() => watchVoices(setVoices), []);
   useEffect(() => {
     if (view === "play" && !studying && !feedback) input.current?.focus();
   }, [view, studying, feedback, heard, mode]);
@@ -272,7 +338,7 @@ export default function App({
     naturalVoice.cancel();
     speechGeneration.current++;
     if (speechTimer.current) clearTimeout(speechTimer.current);
-    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    cancelDeviceSpeech();
     setSpeaking(false);
   }
   function sayWord(
@@ -280,19 +346,34 @@ export default function App({
     rate = voiceRate,
     preview = false,
     helperText?: string,
+    retry = false,
   ) {
     if (!target) return;
     stopSpeech();
     setSpeechError("");
     const generation = speechGeneration.current;
-    const segments = helperText ? [helperText] : promptSegments(target);
+    const alternative = retry ? retrySound(target, pronunciations) : undefined;
+    const segments = helperText
+      ? [
+          spokenWord({ ...target, sentence: helperText }, pronunciations)
+            .sentence,
+        ]
+      : retry
+        ? speechEngine === "device"
+          ? [`The word is ${alternative ?? target.text}.`]
+          : promptSegments({ text: alternative ?? target.text, sentence: "" })
+        : promptSegments(preview ? target : spokenWord(target, pronunciations));
     if (speechEngine === "kokoro") {
       setSpeaking(true);
       void naturalVoice
-        .play(segments, () => {
-          if (generation === speechGeneration.current && !preview)
-            setHeard(true);
-        })
+        .play(
+          segments,
+          () => {
+            if (generation === speechGeneration.current && !preview)
+              setHeard(true);
+          },
+          retry && !alternative,
+        )
         .then(() => {
           if (generation === speechGeneration.current) setSpeaking(false);
         })
@@ -309,7 +390,7 @@ export default function App({
         });
       return;
     }
-    if (!("speechSynthesis" in window) || !voice) {
+    if (!voice) {
       setSpeechError(
         "No voice is ready. Ask a grown-up for help, or try Look & remember.",
       );
@@ -322,16 +403,12 @@ export default function App({
         setSpeaking(false);
         return;
       }
-      const utterance = new SpeechSynthesisUtterance(segments[index]);
-      utterance.voice = voice;
-      utterance.lang = voice.lang;
-      utterance.rate = rate;
-      utterance.onstart = () => {
+      const start = () => {
         if (generation !== speechGeneration.current) return;
         if (speechTimer.current) clearTimeout(speechTimer.current);
         if (index === 0 && !preview) setHeard(true);
       };
-      utterance.onend = () => {
+      const end = () => {
         if (generation !== speechGeneration.current) return;
         if (speechTimer.current) clearTimeout(speechTimer.current);
         if (index + 1 === segments.length) setSpeaking(false);
@@ -341,7 +418,7 @@ export default function App({
             PAUSE_MS,
           );
       };
-      utterance.onerror = () => {
+      const error = () => {
         if (generation !== speechGeneration.current) return;
         stopSpeech();
         setSpeechError(
@@ -355,11 +432,16 @@ export default function App({
           "No sound? Try another voice or practice without sound.",
         );
       }, 6000);
-      window.speechSynthesis.speak(utterance);
+      speakDevice(segments[index], voice, rate, remoteAllowed, {
+        start,
+        end,
+        error,
+      });
     };
     speakPart(0);
   }
   function resetPrompt(nextMode: Mode) {
+    setDeferred(false);
     setAnswer("");
     setHelped(lastPeeked.current === game.queue[0]);
     setRevealed(false);
@@ -370,11 +452,14 @@ export default function App({
     setSpeechError("");
   }
   function start(nextMode: Mode) {
+    const round =
+      game.shuffled || lastPeeked.current !== null ? game : shuffleQueue(game);
+    if (round !== game) setGame(round);
     setSettingsMessage("");
     setMode(nextMode);
     resetPrompt(nextMode);
     setView("play");
-    if (nextMode === "grow") sayWord();
+    if (nextMode === "grow") sayWord(round.words[round.queue[0]]);
     else stopSpeech();
   }
   function submit(e: React.FormEvent) {
@@ -405,32 +490,61 @@ export default function App({
     setView("home");
     setFeedback(null);
   }
+  function switchRound(nextGame: Game) {
+    stopSpeech();
+    lastPeeked.current = null;
+    resetPrompt("grow");
+    setGame(nextGame);
+    setMode("grow");
+    setView("home");
+    setSettingsMessage("");
+  }
+  function backToHarvest() {
+    if (!game.harvest) return;
+    if (
+      !complete &&
+      game.attempts &&
+      !window.confirm(
+        "Leave this review? Your review progress will clear, but your full harvest and rewards will stay saved.",
+      )
+    )
+      return;
+    switchRound({ ...game.harvest, title: game.title });
+  }
   function restartGarden() {
     const progress = game.grown.length
       ? `${game.grown.length} grown ${game.grown.length === 1 ? "plant" : "plants"}`
       : `${game.attempts} practice ${game.attempts === 1 ? "answer" : "answers"}`;
     if (
       !window.confirm(
-        `Restart “${game.title}”? This clears ${progress} from round ${game.round}. Your word list and garden name will stay the same.`,
+        game.harvest
+          ? "Restart this review? Your full harvest will stay saved."
+          : `Restart “${game.title}”? This clears ${progress} from round ${game.round}. Your word list and garden name will stay the same.`,
       )
     )
       return;
-    stopSpeech();
-    lastPeeked.current = null;
+    switchRound(restartGame(game));
     applySettings(savedSettings.current);
-    setGame(restartGame(game));
-    setMode("grow");
-    resetPrompt("grow");
-    setView("home");
     setPrivacy(false);
     setSettingsMessage(
-      "Garden restarted. All words are ready to practice again.",
+      game.harvest
+        ? "Review restarted."
+        : "Garden restarted. All words are ready to practice again.",
     );
   }
   function next() {
     stopSpeech();
     resetPrompt(mode);
     if (!complete && mode === "grow") sayWord();
+  }
+  function tryLater() {
+    if (helped || game.queue.length < 2) return;
+    const round = skipWord(game);
+    stopSpeech();
+    resetPrompt(mode);
+    setGame(round);
+    setDeferred(true);
+    if (mode === "grow") sayWord(round.words[round.queue[0]]);
   }
   function tryAgain() {
     if (!feedback || feedback.correct) return;
@@ -467,21 +581,13 @@ export default function App({
     }
   }
   function backup() {
-    const blob = new Blob([JSON.stringify(game, null, 2)], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "word-garden-backup.json";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    download(game, "word-garden-backup.json");
   }
   async function restore(file?: File) {
     if (!file) return;
     try {
-      if (file.size > 100000)
-        throw new Error("Choose a Word Garden backup under 100 KB.");
+      if (file.size > 1_000_000)
+        throw new Error("Choose a Word Garden backup under 1 MB.");
       const value: unknown = JSON.parse(await file.text());
       if (!validGame(value))
         throw new Error("This is not a valid Word Garden backup.");
@@ -521,7 +627,11 @@ export default function App({
             aria-label="Switch gardener"
             title="Switch gardener"
           >
-            <ProfileAvatar avatar={profile.avatar} size={36} />
+            <ProfileAvatar
+              avatar={profile.avatar}
+              look={profile.look ?? original}
+              size={36}
+            />
             <span>{profile.name}</span>
           </button>
           <button className="button button-light button-small" onClick={onBack}>
@@ -577,7 +687,11 @@ export default function App({
             <div className="panel editor-intro">
               <h1>Plant a new garden</h1>
               <p>Each word you add starts as a little sprout.</p>
-              <Garden total={previewCount || 6} grown={0} />
+              <Garden
+                total={previewCount || 6}
+                plants={plants}
+                look={profile.look}
+              />
             </div>
             <form className="panel editor-panel" onSubmit={plant}>
               <label htmlFor="garden-name">Garden name</label>
@@ -589,6 +703,7 @@ export default function App({
                 placeholder="e.g. Maya’s weekly words"
               />
               <PhotoImport
+                list={list}
                 onAdd={(words) =>
                   setList((current) =>
                     [current.trim(), ...words].filter(Boolean).join("\n"),
@@ -597,14 +712,15 @@ export default function App({
               />
               <label htmlFor="word-list">Your spelling words</label>
               <p className="field-help" id="list-help">
-                Add up to 100 words. Put each word on a new line, or use commas.
+                Add up to {MAX_WORDS} words. Put each word on a new line, or use
+                commas.
               </p>
               <textarea
                 id="word-list"
                 value={list}
                 onChange={(e) => setList(e.target.value)}
                 rows={5}
-                maxLength={30000}
+                maxLength={MAX_LIST_LENGTH}
                 aria-describedby="list-help"
                 placeholder={
                   "sun\nflower\napple\nthere | Put the basket over there."
@@ -613,7 +729,7 @@ export default function App({
               <div className="word-preview" aria-live="polite">
                 {previewCount
                   ? `${previewCount} ${previewCount === 1 ? "word" : "words"} ready to plant`
-                  : "Type words or add a photo above."}
+                  : previewError || "Type words or add photos above."}
               </div>
               <details className="context-help">
                 <summary>Words that sound alike?</summary>
@@ -624,7 +740,10 @@ export default function App({
                 </p>
               </details>
               <p className="field-help">
-                Check the spellings before you plant.
+                Word clues are added automatically.{" "}
+                {useOnline
+                  ? "Online dictionary is on."
+                  : "For online examples, turn on automatic lookups in For grown-ups."}
               </p>
               {error && (
                 <p className="notice" role="alert">
@@ -676,7 +795,10 @@ export default function App({
               <section className="garden-panel panel" aria-label="Your garden">
                 <Garden
                   total={game.words.length}
-                  grown={game.grown.length}
+                  grown={game.grown}
+                  missed={game.missed}
+                  look={profile.look}
+                  plants={plants}
                   celebrating={feedback?.earned}
                 />
                 <div className="garden-bottom">
@@ -686,8 +808,17 @@ export default function App({
                       {game.grown.length} of {game.words.length}{" "}
                       {game.words.length === 1 ? "word" : "words"} grown
                     </strong>
-                    <span>Round {game.round}</span>
+                    <span>
+                      {game.harvest ? "Review" : `Round ${game.round}`}
+                    </span>
                   </div>
+                  {!!game.missed?.length && (
+                    <div className="retry-count" role="status">
+                      <MissMark />
+                      {game.missed.length}{" "}
+                      {game.missed.length === 1 ? "word" : "words"} to retry
+                    </div>
+                  )}
                   <div
                     className="progress-track"
                     role="progressbar"
@@ -742,32 +873,35 @@ export default function App({
                       feedback.correct ? "feedback success" : "feedback guiding"
                     }
                   >
-                    {!feedback.earned && (
-                      <ProfileAvatar avatar={profile.avatar} size={64} />
+                    {feedback.correct && !feedback.earned && (
+                      <ProfileAvatar
+                        avatar={profile.avatar}
+                        look={profile.look ?? original}
+                        size={64}
+                      />
                     )}
                     <div id="answer-feedback">
                       <AnswerFeedback
                         {...feedback}
+                        corrected={!!game.records?.[feedback.wordIndex]?.wrong}
+                        buddy={profile.buddy}
+                        lastWord={
+                          game.queue.length === 1 &&
+                          game.queue[0] === feedback.wordIndex
+                        }
                         grown={game.grown.length}
                         total={game.words.length}
                       />
                     </div>
-                    {!feedback.correct && (
-                      <button
-                        className="button button-primary button-full"
-                        ref={continueButton}
-                        aria-describedby="answer-feedback"
-                        onClick={tryAgain}
-                      >
-                        Try again
-                      </button>
+                    {unlock && (
+                      <p className="farm-unlock" role="status">
+                        You unlocked: {unlock.name}!
+                      </p>
                     )}
                     <button
-                      className={`button ${feedback.correct ? "button-primary" : "button-light"} button-full`}
-                      ref={feedback.correct ? continueButton : undefined}
-                      aria-describedby={
-                        feedback.correct ? "answer-feedback" : undefined
-                      }
+                      className="button button-primary button-full"
+                      ref={continueButton}
+                      aria-describedby="answer-feedback"
                       onClick={next}
                     >
                       {complete
@@ -777,13 +911,26 @@ export default function App({
                           ? "Try on my own"
                           : "Next word"}
                     </button>
+                    {!feedback.correct && game.queue.length > 1 && (
+                      <button className="text-button" onClick={tryAgain}>
+                        Practice this word now
+                      </button>
+                    )}
                   </div>
                 ) : complete ? (
                   <div className="complete-state">
                     <Celebration>
-                      <ProfileAvatar avatar={profile.avatar} size={96} />
+                      <ProfileAvatar
+                        avatar={profile.avatar}
+                        look={profile.look ?? original}
+                        size={96}
+                      />
                     </Celebration>
-                    <h2>Your garden is full!</h2>
+                    <h2>
+                      {game.harvest
+                        ? "Review complete!"
+                        : "Your garden is full!"}
+                    </h2>
                     <p>
                       You grew{" "}
                       {game.words.length === 1
@@ -791,27 +938,42 @@ export default function App({
                         : `all ${game.words.length} plants`}
                       , {profile.name}!
                     </p>
-                    <div
-                      className="harvest-words"
-                      aria-label="Words you spelled"
-                    >
-                      {game.grown.map((id, index) => (
-                        <span key={id}>
-                          <Crop index={index} size={28} />
-                          {game.words[id].text}
-                        </span>
-                      ))}
-                    </div>
+                    <Harvest game={game} />
+                    {missedCount > 0 && (
+                      <button
+                        className="button button-primary button-full"
+                        onClick={() => switchRound(practiceMissed(game))}
+                      >
+                        Practice {missedCount} missed{" "}
+                        {missedCount === 1 ? "word" : "words"}
+                      </button>
+                    )}
                     <button
-                      className="button button-primary button-full"
-                      onClick={() => {
-                        setGame(
-                          newGame(game.words, game.title, game.round + 1),
-                        );
-                        setView("home");
-                      }}
+                      className={`button button-full ${missedCount ? "button-light" : "button-primary"}`}
+                      onClick={
+                        game.harvest
+                          ? backToHarvest
+                          : () =>
+                              switchRound(
+                                newGame(game.words, game.title, game.round + 1),
+                              )
+                      }
                     >
-                      Practice again
+                      {game.harvest
+                        ? "Back to full harvest"
+                        : missedCount
+                          ? "Practice all words"
+                          : "Practice again"}
+                    </button>
+                    <button
+                      className="button button-full picnic-invite"
+                      onClick={onPicnic}
+                    >
+                      <Animal index={profile.buddy ?? 0} size={36} />
+                      Play Farm Picnic
+                    </button>
+                    <button className="text-button" onClick={onCustomize}>
+                      My farm
                     </button>
                     <button className="text-button" onClick={onBack}>
                       My gardens
@@ -819,11 +981,17 @@ export default function App({
                   </div>
                 ) : view === "home" ? (
                   <div className="start-state">
-                    <ProfileAvatar avatar={profile.avatar} size={88} />
+                    <ProfileAvatar
+                      avatar={profile.avatar}
+                      look={profile.look ?? original}
+                      size={88}
+                    />
                     <h2>
-                      {game.attempts
-                        ? "Ready to keep growing?"
-                        : "Ready to spell?"}
+                      {game.harvest
+                        ? "Practice missed words"
+                        : game.attempts
+                          ? "Ready to keep growing?"
+                          : "Ready to spell?"}
                     </h2>
                     <p>
                       {game.queue.length === 1
@@ -844,9 +1012,27 @@ export default function App({
                     >
                       Look & remember
                     </button>
+                    {game.harvest && (
+                      <button className="text-button" onClick={backToHarvest}>
+                        Back to full harvest
+                      </button>
+                    )}
+                    <button
+                      className="text-button farm-link"
+                      onClick={onCustomize}
+                    >
+                      My farm{" "}
+                      {nextReward &&
+                        `· ${nextReward.at - plants} more to unlock ${nextReward.name}`}
+                    </button>
                   </div>
                 ) : (
                   <div className="active-practice">
+                    {deferred && (
+                      <p role="status" key={word.text} className="field-help">
+                        We’ll come back to that word. No try counted.
+                      </p>
+                    )}
                     <h2>
                       {mode === "learn" && studying
                         ? "Look at the word."
@@ -891,6 +1077,26 @@ export default function App({
                     )}
                     {mode === "grow" && (
                       <div className="practice-shortcuts">
+                        <Pronunciation
+                          key={word.text}
+                          word={word.text}
+                          saved={correction(word.text, pronunciations)}
+                          signedIn={signedIn}
+                          busy={naturalVoice.status === "generating"}
+                          speechError={speechError}
+                          onStop={stopSpeech}
+                          onRetry={() =>
+                            sayWord(word, 0.8, false, undefined, true)
+                          }
+                          onPreview={(text) =>
+                            sayWord({ text, sentence: "" }, voiceRate, true)
+                          }
+                          onReveal={() => {
+                            lastPeeked.current = game.queue[0];
+                            setHelped(true);
+                          }}
+                          onSave={(sound) => onPronunciation(word.text, sound)}
+                        />
                         {speechEngine === "device" && (
                           <button
                             type="button"
@@ -912,19 +1118,18 @@ export default function App({
                         </button>
                       </div>
                     )}
-                    {mode === "grow" && (
-                      <WordHelp
-                        key={word.text}
-                        word={word}
-                        disabled={naturalVoice.status === "generating"}
-                        onStop={stopSpeech}
-                        onSpeak={(text) => sayWord(word, voiceRate, true, text)}
-                        onReveal={() => {
-                          lastPeeked.current = game.queue[0];
-                          setHelped(true);
-                        }}
-                      />
-                    )}
+                    <WordHelp
+                      key={word.text}
+                      word={word}
+                      clue={clues.get(word.text)}
+                      disabled={naturalVoice.status === "generating"}
+                      onStop={stopSpeech}
+                      onSpeak={(text) => sayWord(word, voiceRate, true, text)}
+                      onReveal={() => {
+                        lastPeeked.current = game.queue[0];
+                        setHelped(true);
+                      }}
+                    />
                     {mode === "learn" && studying ? (
                       <>
                         <div className="study-word">{word.text}</div>
@@ -979,6 +1184,15 @@ export default function App({
                         )}
                       </form>
                     )}
+                    {game.queue.length > 1 && !helped && (
+                      <button
+                        type="button"
+                        className="text-button try-later"
+                        onClick={tryLater}
+                      >
+                        Try later
+                      </button>
+                    )}
                     {mode === "grow" && (
                       <>
                         {speechError && (
@@ -1029,13 +1243,30 @@ export default function App({
           </p>
           {settingsMessage && <p role="status">{settingsMessage}</p>}
           <fieldset disabled={settingsSaving} className="settings-fieldset">
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                checked={onlineClues}
+                onChange={(e) => setOnlineClues(e.target.checked)}
+              />
+              Look up word clues automatically online
+            </label>
+            <p className="field-help">
+              Allow dictionaryapi.dev to receive words missing from our starter
+              set, one by one, plus your IP address. This applies to every
+              garden you open on this device. We filter general dictionary
+              results, but some may not suit children. Offline clues work either
+              way.
+            </p>
             {view !== "editor" && (
               <details className="garden-settings">
-                <summary>Restart this garden</summary>
+                <summary>
+                  {game.harvest ? "Restart this review" : "Restart this garden"}
+                </summary>
                 <p className="field-help">
-                  Clear the plants and answers from round {game.round}, then
-                  practice the same word list from the beginning. The garden
-                  name and words stay saved.
+                  {game.harvest
+                    ? "Practice the same missed words from the beginning. Your full harvest stays saved."
+                    : `Clear the plants and answers from round ${game.round}, then practice the same word list from the beginning. The garden name and words stay saved.`}
                 </p>
                 <button
                   type="button"
@@ -1043,7 +1274,7 @@ export default function App({
                   disabled={!game.attempts && !game.grown.length}
                   onClick={restartGarden}
                 >
-                  Restart garden
+                  {game.harvest ? "Restart review" : "Restart garden"}
                 </button>
                 {!game.attempts && !game.grown.length && (
                   <p className="field-help">This garden has not started yet.</p>
@@ -1096,10 +1327,9 @@ export default function App({
                     speech.
                   </p>
                   <p className="field-help">
-                    Saved voice files are reused after a refresh, but loading
-                    still takes a moment. If your browser removes the files,
-                    they’ll download again. Device voice needs no model
-                    download.
+                    Saved voice files are reused, but loading still takes a
+                    moment. If your device removes the files, they’ll download
+                    again. Device voice needs no model download.
                   </p>
                   <label className="checkbox-label">
                     <input
@@ -1188,8 +1418,8 @@ export default function App({
                     Allow online voices (grown-up choice)
                   </label>
                   <p className="field-help">
-                    Online voices may send words and sentences to your browser’s
-                    speech provider.
+                    Online voices may send words and sentences to your speech
+                    provider.
                   </p>
                 </>
               )}
@@ -1241,32 +1471,30 @@ export default function App({
             </div>
 
             <p>
-              This app saves each child’s gardens in this browser. It has no
-              accounts, ads or tracking. Photos aren’t uploaded.
+              Gardens save on this device. If you sign in, gardeners, word
+              lists, practice results, pronunciation corrections and rewards
+              also save to your family account. Photos aren’t uploaded.
+              {window.GardenReader &&
+                " Google ML Kit sends usage and performance metrics to Google."}
             </p>
             <p>
-              A grown-up can allow a dictionary lookup. It sends that word to
-              dictionaryapi.dev. Saved definitions and sentences stay on this
-              device, but aren’t included in garden backups. Clearing browser
-              data can erase your work. Export a backup to keep your garden or
-              move it to another device.
+              Sentence and definition edits stay on this device and aren’t
+              included in garden backups. Clearing local data can erase your
+              work. Export a backup to keep your garden or move it to another
+              device.
             </p>
             <p>
-              Device voice uses your browser’s English voices. Kokoro downloads
-              voice files and makes speech on your device. Online voices need
-              your permission and may send practice text to their provider.
-              Younger children may need help reading the instructions.
+              Device voice uses available English voices. Kokoro downloads voice
+              files and makes speech on your device. Online voices need your
+              permission and may send practice text to their provider. Younger
+              children may need help reading the instructions.
             </p>
             <p>
               In Look & remember, children see a word before spelling it. In
               Listen & spell, they hear it. A full garden means they finished a
               round, not that they’ll remember every word later.
             </p>
-            <p>
-              This is a test version. It doesn’t yet support device sync, review
-              reminders or offline installation. It hasn’t been released
-              publicly.
-            </p>
+            <p>This is a test version. It hasn’t been released publicly.</p>
             <div className="form-actions">
               <button
                 type="button"

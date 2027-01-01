@@ -156,14 +156,14 @@ export function useNaturalVoice() {
     loading.current = task;
     return task;
   }
-  function audio(segments: string[]): Promise<Reply> {
-    const key = JSON.stringify(segments);
+  function audio(segments: string[], alternate = false): Promise<Reply> {
+    const key = JSON.stringify(alternate ? [segments, true] : segments);
     const cached = cache.current.get(key);
     if (cached) return Promise.resolve(cached);
     const running = flights.current.get(key);
     if (running) return running;
     const version = epoch.current;
-    const task = request("generate", { segments })
+    const task = request("generate", { segments, alternate })
       .then((result) => {
         if (version !== epoch.current) throw new Error("Cancelled");
         if (!result.samples || !result.rate)
@@ -202,7 +202,11 @@ export function useNaturalVoice() {
       .filter((s) => !cache.current.has(JSON.stringify(s)));
     void pump();
   }
-  async function play(segments: string[], onStart: () => void) {
+  async function play(
+    segments: string[],
+    onStart: () => void,
+    alternate = false,
+  ) {
     if (!loaded.current)
       throw new Error(
         "The voice is still loading. Wait a moment or choose Device voice.",
@@ -216,7 +220,7 @@ export function useNaturalVoice() {
       if (token !== playback.current) throw new Error("Cancelled");
       setStatus("generating");
       setMessage("Getting the word ready…");
-      const result = await audio(segments);
+      const result = await audio(segments, alternate);
       if (token !== playback.current || !mounted.current)
         throw new Error("Cancelled");
       const ctx = context.current;

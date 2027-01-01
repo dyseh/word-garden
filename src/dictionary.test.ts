@@ -92,6 +92,7 @@ describe("dictionary adapter", () => {
     ));
   it("supports apostrophes and safe cache keys", () => {
     expect(hideTarget("They're coming.", "they're")).toBe("[word] coming.");
+    expect(hideTarget("They’re coming.", "they're")).toBe("[word] coming.");
     expect(helpKey(" Seed ")).toBe("word-garden-word-help-v1:seed");
   });
 });

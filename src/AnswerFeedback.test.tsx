@@ -30,6 +30,8 @@ describe("spelling feedback", () => {
     ["seed", "sand", "Read the correct spelling"],
   ])("coaches the spelling of %s after %s", (word, answer, tip) => {
     const html = feedback(word, answer);
+    expect(html).toContain("Not quite right");
+    expect(html).toContain("ask this word again later");
     expect(html).toContain(tip);
     expect(html).toContain(`Correct spelling <strong>${word}</strong>`);
     expect(html).not.toContain("celebration");

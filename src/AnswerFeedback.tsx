@@ -1,5 +1,7 @@
 import { alignSpelling, type Alignment } from "./spellingFeedback";
 import { Crop, cropName } from "./ProfileAvatar";
+import { MissMark } from "./Garden";
+import { Animal } from "./Farm";
 
 export function Celebration({ children }: { children: React.ReactNode }) {
   return (
@@ -41,6 +43,9 @@ export default function AnswerFeedback({
   earned,
   grown,
   total,
+  lastWord = false,
+  corrected = false,
+  buddy,
 }: {
   word: string;
   answer: string;
@@ -48,6 +53,9 @@ export default function AnswerFeedback({
   earned: boolean;
   grown: number;
   total: number;
+  lastWord?: boolean;
+  corrected?: boolean;
+  buddy?: number;
 }) {
   if (correct) {
     const praise = [
@@ -60,12 +68,21 @@ export default function AnswerFeedback({
       <>
         {earned && (
           <Celebration>
-            <Crop index={grown - 1} size={84} />
+            {buddy === undefined ? (
+              <Crop index={grown - 1} size={84} />
+            ) : (
+              <span className="buddy-cheer">
+                <Animal index={buddy} size={92} />
+                <Crop index={grown - 1} size={44} />
+              </span>
+            )}
           </Celebration>
         )}
         <h2>
           {earned
-            ? praise[(grown - 1) % praise.length]
+            ? corrected
+              ? "You came back and got it!"
+              : praise[(grown - 1) % praise.length]
             : "You spelled it right!"}
         </h2>
         <div className="correct-word">{word}</div>
@@ -82,7 +99,7 @@ export default function AnswerFeedback({
   return (
     <>
       <h2>
-        {changes.length === 1 ? "One small change!" : "Let’s look together."}
+        <MissMark /> Not quite right
       </h2>
       <p>
         You typed <strong>{answer}</strong>
@@ -104,6 +121,11 @@ export default function AnswerFeedback({
         Correct spelling <strong>{word}</strong>
       </p>
       <p>{tip(changes)}</p>
+      <p className="retry-note">
+        {lastWord
+          ? "One word left. Try it again on your own."
+          : "We’ll ask this word again later."}
+      </p>
     </>
   );
 }

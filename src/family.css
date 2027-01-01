@@ -152,7 +152,28 @@
 }
 .family-card-actions {
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 8px;
   margin-top: 8px;
+}
+.garden-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 480px;
+  margin-bottom: 20px;
+}
+.garden-search input[type="search"] {
+  min-width: 0;
+  font-size: 1rem;
+}
+.list-editor textarea {
+  font-size: 1rem;
+  min-height: 120px;
+  max-height: 35dvh;
+}
+.list-editor .notice {
+  overflow-wrap: anywhere;
 }
 .family-empty {
   text-align: center;
@@ -175,7 +196,7 @@
 .family-footer details[open] .family-actions {
   margin: 16px 0 12px;
 }
-.family-delete {
+.text-button.family-delete {
   color: #883815;
 }
 .avatar-fieldset {
@@ -210,13 +231,40 @@
 .family-dialog .family-actions {
   justify-content: flex-end;
 }
+.account-dialog {
+  width: min(440px, calc(100% - 28px));
+  font-size: 1rem;
+}
+.account-links {
+  display: flex;
+  gap: 4px 8px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.account-dialog .text-button {
+  font-size: 0.9rem;
+}
 @media (max-width: 600px) {
+  .archived-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
   .family-toolbar {
     margin-top: 20px;
   }
   .family-toolbar .family-actions,
   .family-toolbar button {
     width: 100%;
+  }
+  .family-toolbar .family-actions {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .family-toolbar .family-actions button {
+    width: auto;
+    flex: 1;
+    padding-inline: 6px;
   }
   .family-subnav {
     gap: 4px;

@@ -9,6 +9,5 @@ export function kokoroSegmentText(
 ): string {
   const clean = text.trim();
   if (!clean || (index !== 0 && index !== count - 1)) return clean;
-  const initialCapital = clean.charAt(0).toUpperCase() + clean.slice(1);
-  return /[.!?]$/.test(initialCapital) ? initialCapital : `${initialCapital}.`;
+  return /[.!?]$/.test(clean) ? clean : `${clean}.`;
 }

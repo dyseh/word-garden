@@ -1,3 +1,4 @@
+import type { Look } from "./rewards";
 import type { AvatarId } from "./family";
 
 // Each portrait uses the same 20-pixel grid and dark ink.
@@ -97,8 +98,10 @@ const portraits = {
 export default function ProfileAvatar({
   avatar,
   size = 72,
+  look,
 }: {
   avatar: AvatarId;
+  look?: Look;
   size?: number;
 }) {
   const eyeY = avatar === "frog" ? 7 : avatar === "bunny" ? 11 : 10;
@@ -106,13 +109,55 @@ export default function ProfileAvatar({
     <svg
       className="sprite"
       aria-hidden="true"
-      viewBox="0 0 20 20"
+      viewBox={look ? "-6 -5 32 32" : "0 0 20 20"}
       width={size}
       fill="#33362e"
       shapeRendering="crispEdges"
     >
+      {look && (
+        <g>
+          <path d="M4 15h12v2h2v5h-2v4h-5v-2H9v2H4v-4H2v-5h2z" />
+          <path
+            fill={["#619944", "#648bc8", "#f9b73f", "#cb6185"][look.outfit]}
+            d="M5 16h10v2h2v3h-2v2H5v-2H3v-3h2z"
+          />
+          {look.outfit === 1 && (
+            <>
+              <path fill="#ffdb88" d="M3 17h3v4H3zm11 0h3v4h-3z" />
+              <path fill="#294d8a" d="M8 19h4v3H8z" />
+            </>
+          )}
+          {look.outfit === 2 && (
+            <path fill="#955b31" d="M9 17h1v6H9zm2 1h1v1h-1zm0 2h1v1h-1z" />
+          )}
+          {look.outfit === 3 && (
+            <path fill="#fff5d6" d="M3 18h14v1H3zm2 3h10v1H5z" />
+          )}
+        </g>
+      )}
       {portraits[avatar]}
       <path transform={`translate(0 ${eyeY})`} d="M6 0h1v2H6zm7 0h1v2h-1z" />
+      {look?.hat === 1 && (
+        <g fill="#f9c552">
+          <path fill="#80502e" d="M4 -1h12v5h4v3H0V4h4z" />
+          <path d="M5 0h10v3H5zM1 5h18v1H1z" />
+          <path fill="#d85436" d="M5 3h10v2H5z" />
+        </g>
+      )}
+      {look?.hat === 2 && (
+        <g>
+          <path fill="#9e354d" d="M3 2h2V0h10v2h2v2h4v2H3z" />
+          <path fill="#ea6d75" d="M4 2h2V1h8v1h2v2H4z" />
+          <path fill="#42744e" d="M9 0v-3h2v1h3v1h-3v1z" />
+        </g>
+      )}
+      {look?.hat === 3 && (
+        <g>
+          <path fill="#bb7731" d="M3 -2h2l3 3 2-5 2 5 3-3h2v8H3z" />
+          <path fill="#ffd54e" d="M4 -1l4 4 2-5 2 5 4-4v6H4z" />
+          <path fill="#d24c41" d="M9 2h2v2H9z" />
+        </g>
+      )}
     </svg>
   );
 }

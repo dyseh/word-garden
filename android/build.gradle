@@ -1,0 +1,40 @@
+plugins {
+    id 'com.android.application' version '8.8.2'
+}
+
+// Android uses the native model. Retain dictionary licenses, but leave the
+// browser-only Tesseract engine and language data out of the APK.
+def webAssets = tasks.register('webAssets', Sync) {
+    from '../dist'
+    exclude 'ocr/*.wasm*', 'ocr/worker.min.js', 'ocr/*.gz'
+    into layout.buildDirectory.dir('webAssets')
+}
+
+android {
+    namespace 'com.dyseh.wordgarden'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+    packaging.jniLibs.useLegacyPackaging = true
+    defaultConfig {
+        applicationId 'com.dyseh.wordgarden'
+        minSdk 28
+        targetSdk 35
+        versionCode 9
+        versionName '0.9.0'
+    }
+    sourceSets {
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+            java.srcDirs = ['src']
+            res.srcDirs = ['res']
+            assets.srcDirs = ['build/webAssets']
+        }
+    }
+}
+
+preBuild.dependsOn(webAssets)
+
+dependencies {
+    // Bundled Latin model: no Play Services download or network needed to scan.
+    implementation 'com.google.mlkit:text-recognition:16.0.1'
+}

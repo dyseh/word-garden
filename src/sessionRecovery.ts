@@ -1,4 +1,5 @@
 import type { Family } from "./family";
+import { MAX_LIST_LENGTH, MAX_WORDS } from "./game";
 
 export const NAVIGATION_KEY = "word-garden-tab-navigation-v1";
 export const practiceKey = (id: string) => `word-garden-tab-practice-v1:${id}`;
@@ -71,12 +72,12 @@ export function recoverPractice(
     typeof state.title !== "string" ||
     state.title.length > 60 ||
     typeof state.list !== "string" ||
-    state.list.length > 30000 ||
+    state.list.length > MAX_LIST_LENGTH ||
     !(
       state.helpedWord === null ||
       (Number.isInteger(state.helpedWord) &&
         state.helpedWord! >= 0 &&
-        state.helpedWord! < 100)
+        state.helpedWord! < MAX_WORDS)
     ) ||
     typeof state.soundsEnabled !== "boolean"
   )

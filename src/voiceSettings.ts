@@ -7,6 +7,7 @@ export type VoiceSettings = {
   rate: number;
   remoteAllowed: boolean;
   autoPrepare: boolean;
+  onlineClues?: boolean;
 };
 
 const SUPPORTED_RATES = [0.7, 0.9, 1.0];
@@ -60,6 +61,8 @@ export function isValidVoiceSettings(value: unknown): value is VoiceSettings {
   }
 
   // Check autoPrepare
+  if (obj.onlineClues !== undefined && typeof obj.onlineClues !== "boolean")
+    return false;
   if (typeof obj.autoPrepare !== "boolean") {
     return false;
   }

@@ -10,6 +10,7 @@
   --line: #dce3d6;
   --wood: #80502e;
   --honey: #ffdf8f;
+  --missed: #a33232;
   color: var(--ink);
   background: #f7f8f0;
   font-weight: 700;
@@ -351,6 +352,19 @@ footer,
   justify-content: space-evenly;
   margin-top: 6px;
 }
+.pronunciation-retry {
+  order: 1;
+  flex-basis: 100%;
+  font-size: 0.86rem;
+}
+.pronunciation-dialog h2 {
+  overflow-wrap: anywhere;
+}
+.pronunciation-options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
 .active-practice form {
   text-align: left;
 }
@@ -366,6 +380,9 @@ footer,
 .peek-button {
   display: block;
   margin: 6px auto 0;
+}
+.try-later {
+  margin-inline: 8px;
 }
 .study-word,
 .correct-word,
@@ -391,7 +408,33 @@ footer,
   color: var(--leaf);
 }
 .guiding h2 {
-  color: #834714;
+  color: var(--missed);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.miss-mark {
+  width: 0.8em;
+  color: var(--missed);
+}
+.retry-count {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--missed);
+  font-weight: 800;
+  font-size: 0.9rem;
+}
+.retry-count, .growth-label, .mobile-growth {
+  font-variant-numeric: tabular-nums;
+}
+.practice-panel .retry-note {
+  font-weight: 800;
+  color: var(--ink);
+  text-wrap: balance;
+  margin-bottom: 0;
 }
 .celebration {
   position: relative;
@@ -719,8 +762,7 @@ dialog p {
     gap: 20px;
     margin-top: 14px;
   }
-  .is-playing .practice-panel,
-  .is-complete .practice-panel {
+  .play-layout .practice-panel {
     grid-row: 1;
   }
   .garden-bottom {

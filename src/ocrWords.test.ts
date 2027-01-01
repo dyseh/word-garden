@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   extractOcrCandidates as extract,
   MAX_OCR_CANDIDATES,
+  photoAdditions,
 } from "./ocrWords";
 import { isEnglishWord } from "./ocrDictionary";
 const extractOcrCandidates = (text: string) => extract(text, isEnglishWord);
@@ -124,9 +125,9 @@ describe("extractOcrCandidates", () => {
   it("should enforce MAX_OCR_CANDIDATES safety cap", () => {
     // Isolate the cap from dictionary vocabulary with distinct letters-only tokens.
     const tokens = Array.from(
-      { length: 300 },
+      { length: MAX_OCR_CANDIDATES + 1 },
       (_, i) =>
-        `word${String.fromCharCode(97 + Math.floor(i / 26), 97 + (i % 26))}`,
+        `word${String.fromCharCode(97 + Math.floor(i / 676), 97 + (Math.floor(i / 26) % 26), 97 + (i % 26))}`,
     ).join(" ");
     const result = extract(tokens, () => true);
     expect(result.length).toBeLessThanOrEqual(MAX_OCR_CANDIDATES);
@@ -179,5 +180,30 @@ describe("extractOcrCandidates", () => {
     const result = extractOcrCandidates("SPELLING Words LIST name DATE");
     const headings = result.filter((c) => c.needsReview && !c.selected);
     expect(headings.length).toBeGreaterThanOrEqual(4);
+  });
+});
+describe("photoAdditions", () => {
+  it("counts words once across pages, edits and existing clues", () => {
+    const pages = [
+      ...extractOcrCandidates("leaf apple"),
+      ...extractOcrCandidates("Apple pear applle"),
+    ];
+    expect(photoAdditions("Leaf | Look at the leaf.", pages)).toEqual([
+      "apple",
+      "pear",
+    ]);
+  });
+  it("checks the combined garden before appending", () => {
+    const typed = Array.from(
+      { length: 499 },
+      (_, i) =>
+        "word" + String.fromCharCode(97 + Math.floor(i / 26), 97 + (i % 26)),
+    ).join(",");
+    expect(photoAdditions(typed, extractOcrCandidates("leaf"))).toEqual([
+      "leaf",
+    ]);
+    expect(() =>
+      photoAdditions(typed, extractOcrCandidates("leaf sun")),
+    ).toThrow(/500/);
   });
 });

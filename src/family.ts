@@ -1,4 +1,6 @@
 import { Game, validGame } from "./game";
+import { validPronunciations, type Pronunciations } from "./pronunciationRules";
+import { animals, maxHearts, validLook, type Look } from "./rewards";
 
 export const AVATARS = [
   "fox",
@@ -17,6 +19,10 @@ export interface Profile {
   id: string;
   name: string;
   avatar: AvatarId;
+  plants?: number;
+  look?: Look;
+  hearts?: number[];
+  buddy?: number;
 }
 
 export interface SavedGarden {
@@ -28,11 +34,23 @@ export interface SavedGarden {
 
 export interface Family {
   version: 2;
+  pronunciations?: Pronunciations;
   profiles: Profile[];
   gardens: SavedGarden[];
 }
 
 export const FAMILY_KEY = "word-garden-family-v2";
+
+export function lifetimePlants(family: Family, profile: Profile) {
+  // Credit gardens saved before rewards existed, including archived ones.
+  return (
+    profile.plants ??
+    family.gardens.reduce(
+      (n, g) => (g.profileId === profile.id ? n + g.game.grown.length : n),
+      0,
+    )
+  );
+}
 
 /**
  * Create an empty family structure.
@@ -56,6 +74,8 @@ export function validFamily(value: unknown): value is Family {
 
   // Check version
   if (f.version !== 2) return false;
+  if (f.pronunciations !== undefined && !validPronunciations(f.pronunciations))
+    return false;
 
   // Check profiles array
   if (!Array.isArray(f.profiles) || f.profiles.length > 30) return false;
@@ -74,7 +94,22 @@ export function validFamily(value: unknown): value is Family {
         p.name.trim().length <= 24 &&
         p.name === p.name.trim() &&
         typeof p.avatar === "string" &&
-        AVATARS.includes(p.avatar as AvatarId),
+        AVATARS.includes(p.avatar as AvatarId) &&
+        (p.plants === undefined ||
+          (Number.isSafeInteger(p.plants) && p.plants >= 0)) &&
+        (p.look === undefined || validLook(p.look, p.plants ?? 0)) &&
+        (p.buddy === undefined ||
+          (Number.isInteger(p.buddy) && p.hearts?.[p.buddy] === maxHearts)) &&
+        (p.hearts === undefined ||
+          (Array.isArray(p.hearts) &&
+            p.hearts.length === animals.length &&
+            p.hearts.every(
+              (n, i) =>
+                Number.isInteger(n) &&
+                n >= 0 &&
+                n <= maxHearts &&
+                (!n || (p.plants ?? 0) >= Math.max(1, animals[i].at)),
+            ))),
     )
   )
     return false;
@@ -110,6 +145,26 @@ export function validFamily(value: unknown): value is Family {
   if (new Set(gardenIds).size !== gardenIds.length) return false;
 
   return true;
+}
+
+export function sharePicnic(
+  family: Family,
+  profileId: string,
+  animal: number,
+): Family {
+  const profile = family.profiles.find((p) => p.id === profileId);
+  if (!profile || !Number.isInteger(animal) || !animals[animal]) return family;
+  const plants = lifetimePlants(family, profile);
+  if (plants < Math.max(1, animals[animal].at)) return family;
+  const hearts = profile.hearts?.slice() ?? animals.map(() => 0);
+  if (hearts[animal] >= maxHearts) return family;
+  hearts[animal]++;
+  return {
+    ...family,
+    profiles: family.profiles.map((p) =>
+      p === profile ? { ...p, plants, hearts } : p,
+    ),
+  };
 }
 
 /**
@@ -270,7 +325,7 @@ export function updateProfile(
 
   // Create new family with updated profile
   const newProfiles = [...family.profiles];
-  newProfiles[profileIndex] = { id, name, avatar };
+  newProfiles[profileIndex] = { ...newProfiles[profileIndex], name, avatar };
 
   const newFamily: Family = {
     ...family,
@@ -405,6 +460,12 @@ export function updateGarden(family: Family, id: string, game: Game): Family {
   }
 
   // Create new family with updated garden (keep profile ownership and archived state)
+  const previous = family.gardens[gardenIndex];
+  // Returning from a shorter review restores plants already counted.
+  const earned =
+    previous.game.harvest && !game.harvest
+      ? 0
+      : Math.max(0, game.grown.length - previous.game.grown.length);
   const newGardens = [...family.gardens];
   newGardens[gardenIndex] = {
     ...family.gardens[gardenIndex],
@@ -413,6 +474,11 @@ export function updateGarden(family: Family, id: string, game: Game): Family {
 
   const newFamily: Family = {
     ...family,
+    profiles: family.profiles.map((p) =>
+      p.id === previous.profileId
+        ? { ...p, plants: lifetimePlants(family, p) + earned }
+        : p,
+    ),
     gardens: newGardens,
   };
 

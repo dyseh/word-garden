@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { get, set } from "idb-keyval";
-import { coreDictionary } from "./coreDictionary";
+import { builtIn, type Clue } from "./autoClues";
 import { normalize } from "./game";
 import {
   helpKey,
@@ -13,21 +13,22 @@ import {
 import "./wordHelp.css";
 export default function WordHelp({
   word,
+  clue,
   onSpeak,
   onStop,
   onReveal,
   disabled,
 }: {
   word: { text: string; sentence: string };
+  clue?: Clue;
   onSpeak: (text: string) => void;
   onStop: () => void;
   onReveal: () => void;
   disabled: boolean;
 }) {
-  const target = normalize(word.text),
-    local = Object.prototype.hasOwnProperty.call(coreDictionary, target)
-      ? coreDictionary[target]
-      : undefined;
+  const target = normalize(word.text);
+  const local = clue ?? builtIn(target);
+  const [example, setExample] = useState(false);
   const [approved, setApproved] = useState<ApprovedHelp | null>(null),
     [ready, setReady] = useState(false),
     [message, setMessage] = useState(""),
@@ -43,6 +44,10 @@ export default function WordHelp({
     [error, setError] = useState("");
   const dialog = useRef<HTMLDialogElement>(null),
     abort = useRef<AbortController | null>(null);
+  const credit = approved?.source ? approved : clue;
+  const showCredit = meaning
+    ? (approved?.definition ? approved : clue)?.source
+    : !word.sentence && (approved?.sentence ? approved : clue)?.source;
   const definitionText = approved?.definition || local?.definition || "";
   const sentenceText =
     word.sentence || approved?.sentence || local?.sentence || "";
@@ -75,9 +80,9 @@ export default function WordHelp({
     setDefinition(definitionText);
     setSentence(sentenceText);
     setSource({
-      source: approved?.source || "",
-      license: approved?.license || "",
-      licenseUrl: approved?.licenseUrl || "",
+      source: credit?.source || "",
+      license: credit?.license || "",
+      licenseUrl: credit?.licenseUrl || "",
     });
     setChoices([]);
     setConsent(false);
@@ -146,14 +151,20 @@ export default function WordHelp({
   function help(kind: "sentence" | "definition") {
     onStop();
     setMessage("");
+    setExample(kind === "sentence");
     if (kind === "sentence") {
       setMeaning(false);
       if (sentenceText) onSpeak(sentenceText);
-      else setMessage("No sentence yet. Ask a grown-up to add one.");
+      else setMessage("Getting the sentence ready…");
     } else {
       setMeaning(true);
       if (definitionText) onSpeak(definitionText);
-      else setMessage("No definition yet. Ask a grown-up to add one.");
+      else {
+        const count = target.replace(/[^a-z]/g, "").length;
+        const hint = `No simple meaning yet. Listen for the sounds in this word. It has ${count} ${count === 1 ? "letter" : "letters"}.`;
+        setMessage(hint);
+        onSpeak(hint);
+      }
     }
   }
   return (
@@ -162,7 +173,7 @@ export default function WordHelp({
         <button
           type="button"
           className="button button-light"
-          disabled={disabled || !ready}
+          disabled={disabled || !ready || !sentenceText}
           onClick={() => help("sentence")}
         >
           Say it in a sentence
@@ -176,23 +187,28 @@ export default function WordHelp({
           Definition
         </button>
       </div>
-      {meaning && definitionText && (
+      {((meaning && definitionText) || (example && sentenceText)) && (
         <div className="definition-card" role="status">
-          <strong>What it means</strong>
-          <p>{hideTarget(definitionText, target)}</p>
-          {approved?.source && (
+          <strong>{meaning ? "What it means" : "In a sentence"}</strong>
+          <p>{hideTarget(meaning ? definitionText : sentenceText, target)}</p>
+          {showCredit && credit?.source && (
             <small>
-              Adapted from Wiktionary · {approved.license}. Source links in
+              Adapted from Wiktionary · {credit.license}. Source links in
               grown-up word help.
             </small>
           )}
         </div>
       )}
-      {message && (
-        <p className="field-help" role="status">
-          {message}
-        </p>
-      )}
+      {message &&
+        !(
+          meaning &&
+          definitionText &&
+          message.startsWith("No simple meaning")
+        ) && (
+          <p className="field-help" role="status">
+            {message}
+          </p>
+        )}
       <button
         type="button"
         className="text-button word-help-edit"

@@ -61,13 +61,17 @@ describe("reload recovery", () => {
   };
   it("preserves practice mode, mute, draft, and assisted status", () =>
     expect(recoverPractice(state, false)).toEqual(state));
+  it("keeps the last assisted word in a large garden", () =>
+    expect(
+      recoverPractice({ ...state, helpedWord: 499 }, false).helpedWord,
+    ).toBe(499));
   it("forces editor for an unplanted garden", () =>
     expect(recoverPractice(state, true).view).toBe("editor"));
   it.each([
     { title: "x".repeat(61) },
-    { list: "x".repeat(30001) },
+    { list: "x".repeat(150001) },
     { helpedWord: -1 },
-    { helpedWord: 100 },
+    { helpedWord: 500 },
     { mode: "bad" },
     { view: "bad" },
   ])("rejects invalid fields %s", (bad) =>

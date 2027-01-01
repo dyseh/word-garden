@@ -93,11 +93,11 @@ export function validHelp(value: unknown, word: string): value is ApprovedHelp {
 }
 export function hideTarget(text: string, word: string): string {
   const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return text.replace(
-    new RegExp(`(?<![a-z])${escaped}(?![a-z])`, "gi"),
-    "[word]",
-  );
+  return text
+    .replace(/[’‘]/g, "'")
+    .replace(new RegExp(`(?<![a-z])${escaped}(?![a-z])`, "gi"), "[word]");
 }
+export class MissingClue extends Error {}
 export async function lookupDictionary(
   word: string,
   signal: AbortSignal,
@@ -110,7 +110,9 @@ export async function lookupDictionary(
     { signal, credentials: "omit", referrerPolicy: "no-referrer" },
   );
   if (response.status === 404)
-    throw new Error("Word not found. Write your own sentence and definition.");
+    throw new MissingClue(
+      "Word not found. Write your own sentence and definition.",
+    );
   if (!response.ok)
     throw new Error(
       "Dictionary not available right now. Write your own or try later.",
@@ -120,6 +122,6 @@ export async function lookupDictionary(
     throw new Error("Entry too large. Write your own help.");
   const choices = dictionaryChoices(JSON.parse(text));
   if (!choices.length)
-    throw new Error("No definitions available. Write your own help.");
+    throw new MissingClue("No definitions available. Write your own help.");
   return choices;
 }

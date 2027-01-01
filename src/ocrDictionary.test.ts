@@ -40,12 +40,14 @@ describe("offline English OCR dictionary", () => {
   ])("rejects %s", (word) => {
     expect(isEnglishWord(word)).toBe(false);
   });
-  it("removes gibberish without silently correcting it", () => {
+  it("excludes gibberish from selection without silently correcting it", () => {
     expect(
       extractOcrCandidates(
         "apple applle qzxv leaf 1eaf colour can’t",
         isEnglishWord,
-      ).map((row) => row.text),
+      )
+        .filter((row) => row.selected)
+        .map((row) => row.text),
     ).toEqual(["apple", "leaf", "colour", "can't"]);
   });
   it("does not let rejected noise consume the candidate cap", () => {
@@ -53,10 +55,18 @@ describe("offline English OCR dictionary", () => {
       extractOcrCandidates(
         `${Array(250).fill("qzxv").join(" ")} apple`,
         isEnglishWord,
-      ).map((row) => row.text),
+      )
+        .filter((row) => row.selected)
+        .map((row) => row.text),
     ).toEqual(["apple"]);
   });
-  it("returns an empty review list when no words are recognized", () => {
-    expect(extractOcrCandidates("qzxv 1eaf applle", isEnglishWord)).toEqual([]);
+  it("leaves unusual spellings available to review but unchecked", () => {
+    expect(extractOcrCandidates("qzxv 1eaf applle", isEnglishWord)).toEqual(
+      ["qzxv", "applle"].map((text) => ({
+        text,
+        selected: false,
+        needsReview: true,
+      })),
+    );
   });
 });
